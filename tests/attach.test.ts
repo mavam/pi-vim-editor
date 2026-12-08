@@ -729,6 +729,28 @@ test("Enter after a backslash submits when Shift+Enter is the submit key", () =>
   }
 });
 
+test("Enter rebound to an edit that empties the prompt isn't a submit", () => {
+  const { editor, keybindings, type } = setup();
+  const global = getKeybindings();
+  setKeybindings(keybindings);
+  try {
+    keybindings.setUserBindings({
+      "tui.input.submit": "ctrl+t",
+      "tui.editor.deleteToLineEnd": "enter",
+    });
+    let submits = 0;
+    editor.onSubmit = () => submits++;
+    type(..."abc", "\x1b", "0", "\r");
+    expect([editor.getText(), status(editor)?.mode, submits]).toEqual([
+      "",
+      "normal",
+      0,
+    ]);
+  } finally {
+    setKeybindings(global);
+  }
+});
+
 test.each([
   ["Backspace", "\x7f"],
   ["Ctrl-U", "\x15"],

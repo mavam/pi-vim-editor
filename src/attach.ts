@@ -509,11 +509,21 @@ export function attach(
     seenText = buf.lines.join("\n");
   };
 
-  // Whether Pi may submit on `data`. Enter submits after a backslash, too,
-  // when Shift+Enter is the submit key.
-  const submits = (data: string) =>
-    matchesKey(data, "enter") ||
-    SUBMIT_ACTIONS.some((action) => keybindings.matches(data, action));
+  // Whether Pi may submit on `data` with the editor at `buf`: a submit key,
+  // or, as in Pi's editor, Enter right after a backslash when Shift+Enter is
+  // the submit key.
+  const submits = (data: string, buf: Buffer) => {
+    if (SUBMIT_ACTIONS.some((action) => keybindings.matches(data, action)))
+      return true;
+    const keys = keybindings.getKeys("tui.input.submit");
+    const { line, col } = buf.cursor;
+    return (
+      matchesKey(data, "enter") &&
+      (keys.includes("shift+enter") || keys.includes("shift+return")) &&
+      col > 0 &&
+      buf.lines[line]?.[col - 1] === "\\"
+    );
+  };
 
   // Pass input to Pi. A submit key that empties the prompt submitted it;
   // emptying it otherwise, as Backspace or Ctrl-U can, is just an edit.
@@ -533,7 +543,7 @@ export function attach(
       const now = port.read();
       open = { depth: port.undoDepth(), buf: now, at: now };
     }
-    if (submits(data) && before !== "" && after.lines.join("\n") === "") {
+    if (submits(data, buf) && before !== "" && after.lines.join("\n") === "") {
       state = initial;
       open = undefined;
     }
