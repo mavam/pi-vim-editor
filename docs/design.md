@@ -203,9 +203,18 @@ them. Esc means `escape` **or** `ctrl+[` in any encoding.
 Consequence: if a user binds a Pi app action to a bare printable key, Vim
 shadows it in NORMAL mode. Documented, not solved.
 
-**Back to INSERT after submit.** After a passthrough, if the text went from
-non-empty to empty, switch to INSERT. Enter alone isn't a submit: it can
-accept autocomplete or insert a newline.
+**Back to INSERT after submit.** A passthrough submitted the prompt if the
+key can submit and the text went from non-empty to empty. The keys are those
+bound to `tui.input.submit` and `app.message.followUp`, plus Enter right
+after a backslash when the submit binding is Shift+Enter, where Pi's editor
+submits too. Then the editor switches to INSERT, abandons the open change,
+and forgets its search, `gv`, and `gi` memory. An Enter that leaves text, or
+finds none, isn't a submit: it may accept autocomplete or insert a newline.
+Emptying the prompt otherwise, with Backspace, `Ctrl-U`, `Ctrl-K`, Pi's
+`Ctrl-C` clear, or Enter bound to another edit, keeps the mode, the change,
+and the memory. Keys decide, not `onSubmit`, which the host replaces (§3.1),
+so a completion provider or extension shortcut that empties the prompt on a
+submit key still looks like a submit.
 
 Bracketed paste arrives as one rewrapped chunk from `ProcessTerminal`
 (`terminal.ts:259–263`). In NORMAL it passes through and inserts at the
@@ -469,6 +478,18 @@ are installed.
 
 - **Per editor:** mode, pending keys, last snapshot. A new editor starts in
   INSERT.
+- **`gv` and `gi`:** `State.area` is the last Visual selection (mode,
+  anchor, cursor, block `$`), and `State.resume` the cursor as INSERT or
+  REPLACE mode last ended, before Esc's step left. `press()` records the
+  area whenever a key ends Visual mode, `esc()` records both, `ex()` the
+  area, and the decorator, when outside text ends Visual mode, records the
+  selection with the cursor it last saw, after its last key or a click it
+  noticed while reconciling. `.` puts the area back after replaying, since
+  Vim's redo doesn't set it; replayed typing does move `resume`, as in Vim.
+  Like search memory, both carry across modes and go with the state on
+  submit and editor replacement. Edits don't adjust them; `gv` and `gi`
+  clamp them onto the buffer and grapheme boundaries. `gi` reports its
+  change as `i`, so `.` types at the cursor instead of jumping back.
 - **Per extension:** the unnamed register `{ text, linewise }`. It holds plain
   text only (markers are refused), so it survives submits and editor
   recreation.

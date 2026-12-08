@@ -60,9 +60,11 @@ with search instead of Pi (see **Literal prompt search**).
 | `Esc` / `Ctrl-[` | INSERT or REPLACE → NORMAL; closes autocomplete first if it's open |
 | `Esc` in NORMAL | Cancels a pending command, otherwise interrupts the agent as usual |
 | `i` `a` / `I` `A` | INSERT before / after the cursor, at the first non-blank / line end |
+| `gi` | INSERT where you last stopped typing |
 | `o` / `O` | Open a line below / above |
 | `R` | REPLACE: typed characters overwrite; Backspace restores |
 | `v` / `V` / `Ctrl-V` | Visual, Visual line, Visual block |
+| `gv` | Select the last Visual selection again |
 
 After you submit a prompt, the editor is back in INSERT mode.
 
@@ -145,7 +147,7 @@ lines (`dd`, `cc`, `yy`, `guu`, `gUU`), or use a text object:
 | sentence | `is` `as` |
 | paragraph (whole lines) | `ip` `ap` |
 | quotes | `i"` `a"`, `i'` `a'`, `` i` `` `` a` `` |
-| brackets | `i(` `a(`, `i[` `a[`, `i{` `a{` (closing brackets work too) |
+| brackets | `i(` `a(` or `ib` `ab`, `i[` `a[`, `i{` `a{` or `iB` `aB`, `i<` `a<` (closing brackets work too) |
 
 Sentence objects can span lines: `cis` changes the whole current sentence,
 even from its middle, and `das` also takes adjacent separator whitespace.

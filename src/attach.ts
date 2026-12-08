@@ -32,7 +32,9 @@ import {
   type LineSpan,
   label,
   type Mode,
+  memory,
   overtype,
+  type Pos,
   press,
   putText,
   type Register,
@@ -45,6 +47,7 @@ import {
   type Typed,
   typed,
   uncounted,
+  unselect,
   untype,
 } from "./engine.js";
 import { type Layout, portFor } from "./port.js";
@@ -102,6 +105,8 @@ const SCROLL_KEYS = [
  * those to the list before its own shortcuts, such as `Ctrl-D` quitting.
  */
 const LIST_ACTIONS = ["tui.select.pageUp", "tui.select.pageDown"] as const;
+/** Pi's actions that submit the prompt and clear it. */
+const SUBMIT_ACTIONS = ["tui.input.submit", "app.message.followUp"] as const;
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** Decorate `editor` in place. Returns false if it isn't supported. */
@@ -138,6 +143,9 @@ export function attach(
   // what's on screen.
   let shown = false;
   let seen = "";
+  // The cursor as last seen on `seenText`: where the selection ended if
+  // outside text ends Visual mode.
+  let seenCursor: Pos = { line: 0, col: 0 };
   // The text as the last undo or redo left it.
   let undone = "";
   let seenText = "";
@@ -360,6 +368,8 @@ export function attach(
     const change = last;
     if (!change) return;
     const depth = port.undoDepth();
+    // As in Vim, repeating a Visual change doesn't change what `gv` selects.
+    const { area } = state;
     const n = change.visual ? undefined : (count ?? change.count);
     const counted = !change.visual && countable(change.keys);
     const keys =
@@ -367,6 +377,7 @@ export function attach(
     // Only commands that just start typing repeat their text n times.
     const typesText = /^[iaIAoOR]$/.test(change.keys[0] ?? "");
     replay(change, keys, !counted && typesText ? (n ?? 1) : 1);
+    state = { ...state, area };
     last = { ...change, count: n };
     if (port.undoDepth() > depth) port.collapseUndo(depth);
   };
@@ -375,7 +386,7 @@ export function attach(
     if (change.visual) {
       const { state: selected, cursor } = reselect(change.visual, port.read());
       port.setCursor(cursor);
-      state = { ...selected, find: state.find, search: state.search };
+      state = { ...memory(state), ...selected };
     }
     for (const key of keys) perform(key);
     const started = open;
@@ -400,13 +411,10 @@ export function attach(
           run(retype(port.read(), { ...change.typed, text: fresh() }));
       const { back, forward, text } = change.typed;
       if (started?.block && !back && !forward && text && !text.includes("\n")) {
+        // Typing stopped on the top line, as Esc would have recorded.
+        const resume = port.read().cursor;
         run(replicate(started.block, text, port.read()));
-        state = {
-          mode: "normal",
-          keys: [],
-          find: state.find,
-          search: state.search,
-        };
+        state = { ...memory(state), mode: "normal", keys: [], resume };
         return;
       }
     }
@@ -422,13 +430,15 @@ export function attach(
   const reconcile = (buf: Buffer) => {
     if (typing() || fingerprint(buf) === seen) return;
     if (state.query) cancelledQuery = true;
-    if (buf.lines.join("\n") !== seenText && isVisual(state.mode))
-      state = {
-        mode: "normal",
-        keys: [],
-        find: state.find,
-        search: state.search,
-      };
+    const changed = buf.lines.join("\n") !== seenText;
+    // A click moves a selection's end. If text changes later, `gv` gets the
+    // selection as it was last seen, before the change. Each click becomes
+    // what was seen, so clicking back to an earlier spot counts, too.
+    if (!changed) {
+      seen = fingerprint(buf);
+      seenCursor = buf.cursor;
+    }
+    if (changed && isVisual(state.mode)) state = unselect(state, seenCursor);
     else state = { ...state, keys: [], query: undefined };
   };
 
@@ -495,10 +505,28 @@ export function attach(
       buf = port.read();
     }
     seen = fingerprint(buf);
+    seenCursor = buf.cursor;
     seenText = buf.lines.join("\n");
   };
 
-  // Pass input to Pi; a prompt going from text to empty was submitted.
+  // Whether Pi may submit on `data` with the editor at `buf`: a submit key,
+  // or, as in Pi's editor, Enter right after a backslash when Shift+Enter is
+  // the submit key.
+  const submits = (data: string, buf: Buffer) => {
+    if (SUBMIT_ACTIONS.some((action) => keybindings.matches(data, action)))
+      return true;
+    const keys = keybindings.getKeys("tui.input.submit");
+    const { line, col } = buf.cursor;
+    return (
+      matchesKey(data, "enter") &&
+      (keys.includes("shift+enter") || keys.includes("shift+return")) &&
+      col > 0 &&
+      buf.lines[line]?.[col - 1] === "\\"
+    );
+  };
+
+  // Pass input to Pi. A submit key that empties the prompt submitted it;
+  // emptying it otherwise, as Backspace or Ctrl-U can, is just an edit.
   const forward = (data: string, buf: Buffer) => {
     const before = buf.lines.join("\n");
     const pastes = [...(buf.pastes ?? [])].join();
@@ -515,7 +543,7 @@ export function attach(
       const now = port.read();
       open = { depth: port.undoDepth(), buf: now, at: now };
     }
-    if (before !== "" && port.read().lines.join("\n") === "") {
+    if (submits(data, buf) && before !== "" && after.lines.join("\n") === "") {
       state = initial;
       open = undefined;
     }
@@ -628,7 +656,7 @@ export function attach(
     // A pending Ex command takes Enter and Backspace instead of Pi.
     if (state.keys[0] === ":") {
       if (matchesKey(data, "enter")) {
-        const result = ex(state);
+        const result = ex(state, buf);
         state = result.state;
         run(result.effects);
         return settle();

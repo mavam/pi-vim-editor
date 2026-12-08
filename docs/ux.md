@@ -8,10 +8,10 @@ Pi. When in doubt, cut.
 
 | Mode | Entered by | Bottom-right border label |
 | --- | --- | --- |
-| INSERT (start mode) | Startup, after submit, `i a I A o O c…` | `INSERT`, muted |
+| INSERT (start mode) | Startup, after submit, `i a I A o O gi c…` | `INSERT`, muted |
 | NORMAL | Esc / `Ctrl-[` from INSERT | `NORMAL`, accent; pending keys replace it (`2d`, `ci`, `f`) |
 | REPLACE | `R` from NORMAL | `REPLACE`, accent |
-| VISUAL / VISUAL LINE / VISUAL BLOCK | `v` / `V` / `Ctrl-V` from NORMAL | `VISUAL` / `VISUAL LINE` / `VISUAL BLOCK`, accent |
+| VISUAL / VISUAL LINE / VISUAL BLOCK | `v` / `V` / `Ctrl-V` from NORMAL, or `gv` for the last selection | `VISUAL` / `VISUAL LINE` / `VISUAL BLOCK`, accent |
 
 No reverse video. The working, compaction, and retry spinners stay in the top
 border, as in stock Pi.
@@ -52,7 +52,7 @@ on `/`, `?`, `n`, `N`, on
 deletes six words), on word, sentence, and paragraph objects (`2diw`, `d3aW`,
 `d2as`, `d2ap`), and on `x`, `X`, `s`,
 `S`, `C`, `D`, `J`, `~`, `r`, `p`, `P`, and `.`. Not on quote or bracket
-objects or `%`.
+objects, `%`, `gv`, or `gi`.
 
 ### Enter INSERT
 
@@ -61,6 +61,15 @@ objects or `%`.
 | `i` / `a` | Before / after cursor |
 | `I` / `A` | First non-blank / end of line |
 | `o` / `O` | Open line below / above |
+| `gi` | Where INSERT or REPLACE mode last stopped |
+
+`gi` goes where the cursor was when INSERT or REPLACE mode last ended,
+before Esc stepped left: `ifoo<Esc>0gi!` gives `foo!`. A `.` that types
+moves it too. Later edits don't move it: past the last line, `gi` goes to
+the last line; past a line's end, to the end; inside a character or pasted
+block, to its start. Without a position, `gi` does nothing. Like `i`, it
+starts one change for `u`, and `.` types the same text at the cursor, not
+where `gi` went.
 
 ### Replace mode
 
@@ -230,7 +239,7 @@ history UI, and operator search remain out of scope.
 | Sentence object, across lines | `dis`, `cas`, `yis`, `guas`, `gUis` |
 | Paragraph object, whole lines | `dip`, `cap`, `yip`, `guap`, `gUip` |
 | Quote object, same line | `ci"`, `da'`, `` ci` ``, `` da` `` |
-| Bracket object, same line | `ci(`, `da[`, `yi{`; the closing bracket works too (`ci)`) |
+| Bracket object, same line | `ci(`, `da[`, `yi{`, `ci<`; the closing bracket works too (`ci)`), and `b` / `B` mean `(` / `{` (`dib`, `caB`) |
 
 Any operator whose range touches a paste marker is refused with a notice.
 
@@ -362,7 +371,7 @@ with counts. Keys that stay with Pi in NORMAL mode (§3) stay with Pi here too.
 | `v` / `V` / `Ctrl-V` | Switch between charwise, linewise, and block; the same key again leaves |
 | `o` | Jump to the other end of the selection |
 | `O` | Block: jump to the other corner on the same line; otherwise like `o` |
-| `iw` `aw` `iW` `aW` `is` `as` `i"` `` i` `` `` a` `` `a(` … | Select a text object (charwise) |
+| `iw` `aw` `iW` `aW` `is` `as` `i"` `` i` `` `` a` `` `a(` `ib` `i<` … | Select a text object (charwise) |
 | `ip` `ap` | Select or extend a paragraph object; see below |
 | `d` / `x` | Delete the selection |
 | `c` / `s` | Change the selection: delete, then INSERT |
@@ -374,6 +383,18 @@ with counts. Keys that stay with Pi in NORMAL mode (§3) stay with Pi here too.
 | `~` / `u` / `U` | Toggle case / lowercase / uppercase the selection |
 | `>` / `<` | Indent / outdent the selected lines by two spaces |
 | Esc | Leave without changing anything |
+
+`gv` in NORMAL mode selects the last selection again, in its mode (block
+`$` included) and with the cursor at the same end. It's remembered whenever
+Visual mode ends: by Esc, an operator, the mode key again, an Ex command,
+or text that changes from outside, which keeps the selection as it was last
+shown, clicks included. As in Vim, a `.` that repeats a Visual change
+doesn't replace it. Later edits don't move it: an end past the last line
+moves to that line, one past a line's last character onto that character,
+and one inside a character or pasted block to its start. Without a previous
+selection, `gv` does nothing. It isn't a change for `u`, `.`, or the
+register, and `gvd` or `gvy` work as usual. It's per editor and forgotten
+after submit.
 
 Sentence objects take counts in Visual mode (`v2as`). Repeating `is` or `as`
 extends an existing selection in the cursor's direction. They switch linewise
@@ -492,11 +513,19 @@ Deliberate, to keep the scope small:
 - **`{n}g0` / `{n}g^`** take no count.
 - **Word, quote, and bracket objects** stay on the current line; sentence
   and paragraph objects can span lines. Bracket objects need the cursor inside
-  the brackets, and `a"` doesn't take the surrounding whitespace.
+  the brackets, and `a"` doesn't take the surrounding whitespace. Repeating
+  a bracket object in Visual mode (`vabab`) keeps the current pair instead
+  of growing to the enclosing one.
 - **`%`** also matches brackets inside quotes.
 - **Sentences:** only empty lines end paragraphs; nroff macros (`.PP`, `.SH`,
   …) from `'paragraphs'` and `'sections'` and form feeds don't, and the
   `J` flag of `'cpoptions'` (two spaces after a sentence) isn't supported.
+- **`gv` and `gi`** take no count, so `3gi` doesn't repeat the text. `gv`
+  in Visual mode does nothing instead of swapping with the previous
+  selection, and `gi` without a previous position does nothing instead of
+  acting like `i`. Their positions don't follow later edits, not even
+  deleted lines, and there are no `'<`, `'>`, or `` `^ `` marks. After
+  Visual `p`, `gv` selects the replaced area again, not the put text.
 - **Visual mode:** a charwise selection ending on a non-empty line keeps its
   newline, so `v$d` keeps it too. Selecting an empty line includes its newline.
   Block `p` / `P` do nothing. Text that changes from
@@ -524,7 +553,7 @@ Deliberate, to keep the scope small:
 
 Candidates for later, roughly by demand:
 
-- `b`/`B` bracket aliases, multi-line bracket objects
+- Multi-line bracket objects
 
 Not planned: `jj`/`jk` escape (pi-vim #45).
 
@@ -593,7 +622,7 @@ holds the same text unless something outside Pi changed the clipboard.
 | Question | Decision |
 | --- | --- |
 | Start mode | INSERT |
-| Mode after submit | INSERT, when the prompt is actually submitted (text cleared), not on every Enter |
+| Mode after submit | INSERT, when the prompt is actually submitted (text cleared), not on every Enter or when edits empty it |
 | `j`/`k` at buffer edges | No history; line movement only |
 | INSERT label | Shown, muted |
 | `$` | On the last character, as in Vim |
