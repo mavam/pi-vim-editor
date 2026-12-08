@@ -110,6 +110,19 @@ and `Ctrl-D` deletes forward or quits on an empty prompt. On Windows and WSL,
 `Ctrl-F` keeps opening Pi's transcript search, its default binding there in
 fullscreen mode.
 
+**Folding the transcript**
+
+In NORMAL and Visual mode, these keys fold the conversation above the prompt.
+Pi folds all tool output, or all thinking blocks, at once.
+
+| Key | Action |
+| --- | --- |
+| `zo` / `zc` / `za` | Expand / collapse / toggle tool output, like `Ctrl-O` |
+| `zR` / `zM` | Expand / collapse tool output and show / hide thinking blocks |
+
+Like `Ctrl-T`, `zR` and `zM` save whether thinking blocks are hidden. The
+prompt, the cursor, and any selection stay as they are.
+
 **Literal prompt search**
 
 In NORMAL or Visual mode, type `/text` and press Enter to search forward, or
@@ -245,6 +258,7 @@ published npm release may not yet include its latest features.
 | Replace mode `R` | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | ✅ |
 | Search `/` `?` `n` | ✅ literal | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ smart-case |
 | Scrolling `Ctrl-D` | Transcript² | Prompt | ❌ | Transcript², opt-in | ❌ | Prompt | Prompt, transcript |
+| Folds `zo` `zc` | All blocks | ❌ | ❌ | ❌ | ❌ | ❌ | Per block |
 | Macros, named registers | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
 | System clipboard | both ways | both ways | yanks | ❌ | ❌ | both ways | both ways |
 | Ex commands | `:q` | Pi commands | Pi commands | ❌ | ❌ | Pi commands, editing | ❌ |

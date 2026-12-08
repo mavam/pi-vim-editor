@@ -143,3 +143,25 @@ must scroll itself, which needs `TuiAltScreen.scrollBy()` (public, but not on
 page sizes. And after the editor's `handleInput()`, the TUI requests an
 immediate render with changed content, so every scroll key re-renders the
 transcript.
+
+## 7. Read and set thinking-block visibility from extensions
+
+**What do you want to change?**
+
+Add to `ExtensionUIContext`, next to `getToolsExpanded()` and
+`setToolsExpanded()`:
+
+```ts
+getThinkingBlocksHidden(): boolean;
+setThinkingBlocksHidden(hidden: boolean): void;
+```
+
+**Why?**
+
+Modal editors map Vim's `zR` and `zM` onto Pi's folds: tool output and
+thinking blocks. Tool output has a getter and setter. Thinking blocks only
+have the `app.thinking.toggle` action handler, which an editor can call
+through `CustomEditor.actionHandlers`, and the `hideThinkingBlock` setting
+to tell the current state. That setting stops reflecting the state when a
+project's settings pin it, since toggles go to the global settings, so the
+extension has to give up on thinking blocks there.

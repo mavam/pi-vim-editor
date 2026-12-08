@@ -1317,3 +1317,96 @@ test("an open autocomplete list keeps the scroll keys it pages with", async () =
     setKeybindings(global);
   }
 });
+
+/**
+ * Pi's two folds, as `ctx.ui`, the settings, and Pi's thinking toggle expose
+ * them, recording what each fold sets. `pinned` keeps the setting from
+ * following the toggle, as a project setting does.
+ */
+function folds(shared: Shared, editor: CustomEditor, pinned = false) {
+  const calls: string[] = [];
+  let expanded = false;
+  let hidden = false;
+  shared.tools = {
+    expanded: () => expanded,
+    expand: (value) => {
+      expanded = value;
+      calls.push(`tools ${value ? "open" : "closed"}`);
+    },
+  };
+  shared.thinkingHidden = () => (pinned ? false : hidden);
+  // Pi copies its handler into the editor when installing it.
+  editor.onAction("app.thinking.toggle", () => {
+    hidden = !hidden;
+    calls.push(`thinking ${hidden ? "hidden" : "shown"}`);
+  });
+  return calls;
+}
+
+test("zo, zc, za, zR, and zM fold the transcript and leave the prompt alone", () => {
+  const { editor, shared, type, notes } = setup();
+  const calls = folds(shared, editor);
+  type(..."foo bar", "\x1b", "x");
+  type("z", "o", "z", "c", "z", "a", "z", "M", "z", "R", "z", "R");
+  expect(calls).toEqual([
+    "tools open",
+    "tools closed",
+    "tools open",
+    "tools closed",
+    "thinking hidden",
+    "tools open",
+    "thinking shown",
+    "tools open",
+  ]);
+  // Not a change: `.` repeats the `x`, and undo and redo skip the folds.
+  expect(editor.getText()).toBe("foo ba");
+  expect(shared.register?.text).toBe("r");
+  type(".", "z", "c", "u", "z", "o", "\x12");
+  expect(editor.getText()).toBe("foo b");
+  // Visual mode keeps its selection.
+  type("v", "h", "z", "a", "d");
+  expect(editor.getText()).toBe("foo");
+  // The cursor stays, even past the last character, where a click puts it.
+  editor.setText("foo bar");
+  type("z", "a");
+  expect(editor.getCursor()).toEqual({ line: 0, col: 7 });
+  expect(calls).toHaveLength(12);
+  expect(notes).toEqual([]);
+});
+
+test("folds skip what this Pi can't fold and warn once", () => {
+  // Without thinking support, zR and zM still fold tool output.
+  const partial = setup();
+  const calls = folds(partial.shared, partial.editor);
+  partial.shared.thinkingHidden = undefined;
+  partial.type("\x1b", "z", "R", "z", "M");
+  expect(calls).toEqual(["tools open", "tools closed"]);
+  expect(partial.notes).toEqual([
+    "pi-vim-editor can't fold thinking blocks in this Pi version.",
+  ]);
+  // Without tool output support, zR and zM still fold thinking blocks.
+  const old = setup();
+  const thinking = folds(old.shared, old.editor);
+  old.shared.tools = undefined;
+  old.type(..."foo", "\x1b", "z", "o", "z", "c", "z", "M");
+  expect(thinking).toEqual(["thinking hidden"]);
+  expect(old.editor.getText()).toBe("foo");
+  expect(old.notes).toEqual([
+    "pi-vim-editor can't fold tool output in this Pi version.",
+  ]);
+});
+
+test("leaves thinking blocks alone once their setting stops following the toggle", () => {
+  const { editor, shared, type, notes } = setup();
+  const calls = folds(shared, editor, true);
+  type("\x1b", "z", "M", "z", "R", "z", "M");
+  expect(calls).toEqual([
+    "tools closed",
+    "thinking hidden",
+    "tools open",
+    "tools closed",
+  ]);
+  expect(notes).toEqual([
+    "zR and zM now leave thinking blocks alone: Pi's hideThinkingBlock setting doesn't follow Ctrl-T here, as when a project setting pins it.",
+  ]);
+});

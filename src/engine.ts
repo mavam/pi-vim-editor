@@ -106,6 +106,11 @@ export type Effect =
   | { kind: "clipboard"; before: boolean; count: number; quiet?: boolean }
   /** Scroll Pi's transcript by half a page or a page; not a motion. */
   | { kind: "scroll"; direction: 1 | -1; unit: "half" | "page" }
+  /**
+   * Open, close, or toggle the folds in Pi's transcript: the common one, or
+   * `all` of them. Not a change.
+   */
+  | { kind: "fold"; action: "open" | "close" | "toggle"; all?: boolean }
   | { kind: "refuse" };
 /** `change` holds the keys of a completed change, for `.` to replay. */
 export type Result = {
@@ -132,6 +137,14 @@ const SCROLLS: Record<
   [CTRL_U]: { direction: -1, unit: "half" },
   [CTRL_F]: { direction: 1, unit: "page" },
   [CTRL_B]: { direction: -1, unit: "page" },
+};
+/** `z` commands, which fold Pi's transcript, by their second key. */
+const FOLDS: Record<string, Effect | undefined> = {
+  o: { kind: "fold", action: "open" },
+  c: { kind: "fold", action: "close" },
+  a: { kind: "fold", action: "toggle" },
+  R: { kind: "fold", action: "open", all: true },
+  M: { kind: "fold", action: "close", all: true },
 };
 const INDENT = "  ";
 
@@ -1035,6 +1048,9 @@ function pressVisual(
   }
   const parsed = parse(keys);
   if (parsed === "pending") return { state: { ...state, keys }, effects: [] };
+  // Folds act on the transcript and keep the selection.
+  if (parsed !== "invalid" && parsed.kind === "edit" && parsed.key[0] === "z")
+    return { state: stay(), effects: edit(parsed, buf, register) };
   if (parsed === "invalid" || parsed.kind !== "motion")
     return { state: stay(), effects: [] };
   const found = withFind(parsed, state.find);
@@ -1695,6 +1711,14 @@ function parse(keys: readonly string[]): Command | "pending" | "invalid" {
       ? { kind: "edit", key: key + key, count: n }
       : "invalid";
   }
+  // Folds take no count: `2zo` cancels as a whole.
+  if (key === "z") {
+    i++;
+    if (i >= keys.length) return "pending";
+    return n === undefined && FOLDS[keys[i]]
+      ? { kind: "edit", key: `z${keys[i]}` }
+      : "invalid";
+  }
   if (EDITS.has(key) || key === "r") {
     if (n !== undefined && !COUNTED_EDITS.has(key)) return "invalid";
     i++;
@@ -1879,6 +1903,12 @@ function edit(
     case "ZZ":
     case "ZQ":
       return [{ kind: "quit", force: command.key === "ZQ" }];
+    case "zo":
+    case "zc":
+    case "za":
+    case "zR":
+    case "zM":
+      return [FOLDS[command.key[1]] as Effect];
     case "s": {
       const range = chars();
       return range ? operate("c", range, buf) : insert(cursor.col);

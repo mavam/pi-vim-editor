@@ -8,6 +8,7 @@ import {
   CTRL_U,
   CTRL_V,
   esc,
+  label,
   overtype,
   press,
   type Register,
@@ -32,13 +33,16 @@ const CONTROL: Record<string, string> = {
 /** Run keys on a buffer written as text with `|` at the cursor. */
 const run = (...args: Parameters<typeof simulate>) => simulate(...args).text;
 
-/** Like `run`, and also the scrolls the keys asked for, as `down half`. */
+/**
+ * Like `run`, and also the scrolls and folds the keys asked for, as
+ * `down half` and `close all`.
+ */
 function simulate(
   before: string,
   keys: string,
   textWidth?: number,
   screen?: Screen,
-): { text: string; scrolls: string[] } {
+): { text: string; scrolls: string[]; folds: string[] } {
   const raw = before.split("\n");
   const line = raw.findIndex((l) => l.includes("|"));
   let buf: Buffer = {
@@ -53,6 +57,7 @@ function simulate(
   let state: State = { mode: "normal", keys: [] };
   let register: Register | undefined;
   const scrolls: string[] = [];
+  const folds: string[] = [];
   for (const token of keys.match(/<esc>|<C-[vdufb]>|./gsu) ?? []) {
     const key = CONTROL[token] ?? token;
     const { cursor } = buf;
@@ -70,12 +75,15 @@ function simulate(
       const result = press(state, key, buf, register);
       state = result.state;
       for (const effect of result.effects) {
-        if (effect.kind === "refuse") return { text: "refused", scrolls };
+        if (effect.kind === "refuse")
+          return { text: "refused", scrolls, folds };
         if (effect.kind === "yank") register = effect.register;
         if (effect.kind === "scroll")
           scrolls.push(
             `${effect.direction > 0 ? "down" : "up"} ${effect.unit}`,
           );
+        if (effect.kind === "fold")
+          folds.push(effect.all ? `${effect.action} all` : effect.action);
       }
       buf = apply(buf, result.effects);
     }
@@ -87,6 +95,7 @@ function simulate(
   return {
     text: state.mode === "normal" ? text : `${text} -- ${state.mode}`,
     scrolls,
+    folds,
   };
 }
 
@@ -380,7 +389,43 @@ test.each([
   ["foo |bar", "vr<C-d>d", "foo |ar", []],
   ["foo |bar", ":<C-u>x", "foo |ar", []],
 ])("%j + %j → %j, scrolling %j", (before, keys, after, scrolls) => {
-  expect(simulate(before, keys)).toEqual({ text: after, scrolls });
+  expect(simulate(before, keys)).toEqual({ text: after, scrolls, folds: [] });
+});
+
+// `z` commands fold the transcript, keeping the prompt and any selection.
+// They take no count: a count cancels the whole command, as does an unknown
+// second key or Esc.
+test.each([
+  ["foo |bar", "zo", "foo |bar", ["open"]],
+  ["foo |bar", "zc", "foo |bar", ["close"]],
+  ["foo |bar", "za", "foo |bar", ["toggle"]],
+  ["foo |bar", "zR", "foo |bar", ["open all"]],
+  ["foo |bar", "zM", "foo |bar", ["close all"]],
+  ["foo |bar", "vlzod", "foo |r", ["open"]],
+  ["|a\nb\nc", "VjzMd", "|c", ["close all"]],
+  ["|ab\nab", "<C-v>jzRd", "|b\nb", ["open all"]],
+  ["foo |bar", "2zox", "foo |ar", []],
+  ["foo |bar", "vl2zad", "foo |r", []],
+  ["foo |bar", "zxx", "foo |ar", []],
+  ["foo |bar", "z<esc>x", "foo |ar", []],
+  ["foo |bar", "zZx", "foo |ar", []],
+])("%j + %j → %j, folding %j", (before, keys, after, folds) => {
+  expect(simulate(before, keys)).toEqual({ text: after, scrolls: [], folds });
+});
+
+test("a pending z shows in the label, and ZZ and ZQ still quit", () => {
+  const buf: Buffer = { lines: ["foo"], cursor: { line: 0, col: 0 } };
+  const normal: State = { mode: "normal", keys: [] };
+  expect(label(press(normal, "z", buf, undefined).state)).toBe("z");
+  for (const [key, force] of [
+    ["Z", false],
+    ["Q", true],
+  ] as const) {
+    const { state } = press(normal, "Z", buf, undefined);
+    expect(press(state, key, buf, undefined).effects).toEqual([
+      { kind: "quit", force },
+    ]);
+  }
 });
 
 // Without a layout, each line is one row, and nothing is known visible.

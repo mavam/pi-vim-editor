@@ -64,12 +64,27 @@ export default function (pi: ExtensionAPI): void {
     paint: (_insert, text) => text,
     quit: () => {},
     position: "bottom-right",
+    // Read on every fold: Pi's thinking toggle updates the setting.
+    thinkingHidden: () => {
+      const settings = pi.getSettings?.() as
+        | { hideThinkingBlock?: unknown }
+        | undefined;
+      return settings ? Boolean(settings.hideThinkingBlock) : undefined;
+    },
   };
   pi.on("session_start", (_event, ctx) => {
     if (ctx.mode !== "tui") return;
     const { ui } = ctx;
     shared.notify = (message, type) => ui.notify(message, type);
     shared.quit = () => ctx.shutdown();
+    shared.tools =
+      typeof ui.getToolsExpanded === "function" &&
+      typeof ui.setToolsExpanded === "function"
+        ? {
+            expanded: () => ui.getToolsExpanded(),
+            expand: (expanded) => ui.setToolsExpanded(expanded),
+          }
+        : undefined;
     const settings = pi.getSettings?.();
     shared.position = position(settings);
     shared.textWidth = textWidth(

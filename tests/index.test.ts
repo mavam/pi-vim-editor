@@ -10,6 +10,7 @@ function start(
   mode: string,
   previous?: Factory,
   settings?: unknown,
+  ui: object = {},
 ): Factory | undefined {
   let installed: Factory | undefined;
   let handler: ((event: unknown, ctx: unknown) => void) | undefined;
@@ -30,6 +31,7 @@ function start(
         setEditorComponent: (factory: Factory) => {
           installed = factory;
         },
+        ...ui,
       },
     },
   );
@@ -65,6 +67,26 @@ test.each([
     );
   },
 );
+
+test("folds tool output through ctx.ui and thinking blocks through Pi's toggle", () => {
+  const settings = { hideThinkingBlock: false };
+  let expanded = false;
+  const factory = start("tui", undefined, settings, {
+    getToolsExpanded: () => expanded,
+    setToolsExpanded: (value: boolean) => {
+      expanded = value;
+    },
+  }) as Factory;
+  const editor = create(factory);
+  // What Pi's Ctrl-T handler does to the setting.
+  editor.onAction("app.thinking.toggle", () => {
+    settings.hideThinkingBlock = !settings.hideThinkingBlock;
+  });
+  for (const key of ["\x1b", ..."za"]) editor.handleInput(key);
+  expect([expanded, settings.hideThinkingBlock]).toEqual([true, false]);
+  for (const key of "zM") editor.handleInput(key);
+  expect([expanded, settings.hideThinkingBlock]).toEqual([false, true]);
+});
 
 test("leaves the editor alone outside the TUI", () => {
   expect(start("print")).toBeUndefined();

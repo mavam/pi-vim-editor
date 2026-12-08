@@ -76,7 +76,7 @@ is an exact contract, not "free inheritance":
 | --- | --- |
 | Saves `getExpandedText()` of the old editor (else `getText()`), calls `setText()` on the new one | Cursor, undo, history, and paste registry of the old editor are **lost**. Pasted blocks survive only as their expanded content. This hits every editor extension; it's harmless at `session_start` with an empty prompt. Upstream ask #2. |
 | **Replaces** `onSubmit`/`onChange` with the default editor's | Never wrap these; neither can an inner factory. |
-| Copies border color, padding, autocomplete, and `actionHandlers` when present | Fine; we don't touch them. |
+| Copies border color, padding, autocomplete, and `actionHandlers` when present | Fine; we only call the thinking toggle from them (§6.3). |
 | Injects the working indicator only if `embedWorkingStatus === true` | True for Pi's default. Another extension's editor keeps its own choice; we don't force it. |
 
 Calling `setEditorComponent` only happens at `session_start`. `/reload` clears
@@ -381,6 +381,51 @@ render, so holding a scroll key re-renders the transcript once per repeat,
 like typing does. Upstream ask #6 would remove both the private access and
 this cost.
 
+### 6.3 Transcript folds
+
+Vim's fold commands act on Pi's transcript, which has two global fold
+states and neither a per-block API nor a cursor. In NORMAL and Visual mode,
+the engine turns `zo`, `zc`, `za`, `zR`, and `zM` into a `fold` effect:
+`open`, `close`, or `toggle`, plus `all` for `zR` and `zM`. Visual mode
+keeps its mode and selection. A fold isn't a change, so `.`, undo, redo, and
+the register stay; a count or an unknown second key cancels the command.
+The decorator doesn't clamp the cursor after a `z` key, as after a scroll.
+
+The decorator maps the effect onto Pi's two states through public members
+only, so none of this is in `port.ts`:
+
+| Fold | Read | Set |
+| --- | --- | --- |
+| Tool output (`app.tools.expand`, `Ctrl-O`) | `ctx.ui.getToolsExpanded()` | `ctx.ui.setToolsExpanded()` |
+| Thinking blocks (`app.thinking.toggle`, `Ctrl-T`), `all` only | `pi.getSettings().hideThinkingBlock` | `actionHandlers.get("app.thinking.toggle")` |
+
+`index.ts` wires both reads into `Shared` (`tools`, `thinkingHidden`).
+Thinking blocks have no setter, but `CustomEditor.actionHandlers` is a
+public map, and Pi's `setCustomEditorComponent()` copies its handlers into
+it after the factory returns, so the decorator looks the toggle up on every
+fold. Calling it does what `Ctrl-T` does, without a synthetic key: it flips
+the blocks, saves `hideThinkingBlock` to the global settings, and shows a
+status line. For an explicit state, the decorator reads the setting first
+and toggles only if it differs.
+
+The setting is live: Pi starts from the effective setting, and every change
+in the session (`Ctrl-T`, `/settings`) goes through
+`setHideThinkingBlock()`, which merges the effective settings again. Except
+when a project's settings set `hideThinkingBlock`: Pi writes toggles to the
+global layer, and the project's value keeps winning. So the decorator reads
+the setting again after toggling; if it didn't follow, it warns once and
+leaves thinking blocks alone in that editor from then on. The toggle it
+made stays: undoing it would write the global setting again, and the read
+before it was right unless `Ctrl-T` ran in the pinned project before.
+
+Fail closed: without `getToolsExpanded()` and `setToolsExpanded()`, or
+without the handler or `getSettings()`, the decorator skips that fold and
+warns once per editor. Both folds run inside the editor's `handleInput()`,
+like `Ctrl-O` and `Ctrl-T`, so Pi's render right after input shows them in
+fullscreen and regular mode; the regular renderer redraws everything when
+lines above the viewport change. Upstream ask #7 would replace the handler
+and the setting with a public getter and setter.
+
 ### Upstream asks
 
 Drafts in [`upstream.md`](upstream.md):
@@ -398,6 +443,8 @@ Drafts in [`upstream.md`](upstream.md):
    `scrollBy()` and `viewportHeight` (or `scrollViewport(action)`) on
    `ViewportTUI`, without forcing a full render, or mode-aware viewport
    bindings.
+7. `ctx.ui.getThinkingBlocksHidden()` and `setThinkingBlocksHidden()`, like
+   `getToolsExpanded()` and `setToolsExpanded()` (§6.3).
 
 ## 7. Mode indicator
 

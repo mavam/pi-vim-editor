@@ -70,6 +70,10 @@ export type Shared = {
   textWidth?: number;
   /** Quit Pi. */
   quit(): void;
+  /** Pi's tool output expansion, as `ctx.ui` exposes it, if it does. */
+  tools?: { expanded(): boolean; expand(expanded: boolean): void };
+  /** Whether Pi's settings hide thinking blocks; undefined if unknown. */
+  thinkingHidden?(): boolean | undefined;
   /** Where the mode label goes, or "none" to leave borders unchanged. */
   position: Position;
   /** Color the mode label: muted in INSERT, accent otherwise. */
@@ -196,6 +200,54 @@ export function attach(
   let last: Change | undefined;
   // Whether we already warned that this Pi's transcript can't be scrolled.
   let scrollWarned = false;
+  // Whether we already warned that tool output or thinking blocks can't be
+  // folded; thinking folds also stay off after that.
+  let toolsWarned = false;
+  let thinkingOff = false;
+
+  // Pi has two global folds: tool output, the common one, and thinking
+  // blocks, which only `all` reaches. See docs/design.md §6.3.
+  const fold = (action: "open" | "close" | "toggle", all = false) => {
+    const { tools } = shared;
+    if (tools)
+      tools.expand(action === "toggle" ? !tools.expanded() : action === "open");
+    else if (!toolsWarned) {
+      toolsWarned = true;
+      shared.notify(
+        "pi-vim-editor can't fold tool output in this Pi version.",
+        "warning",
+      );
+    }
+    if (all) hideThinking(action);
+  };
+
+  // Thinking blocks have no setter, only Pi's toggle (`Ctrl-T`), which Pi
+  // copies into the public `actionHandlers` after the factory returns. The
+  // toggle keeps the `hideThinkingBlock` setting in step, unless a project
+  // setting pins it; then we can't tell the state and leave it alone.
+  const hideThinking = (action: "open" | "close" | "toggle") => {
+    if (thinkingOff) return;
+    const handlers = (editor as { actionHandlers?: unknown }).actionHandlers;
+    const toggle =
+      handlers instanceof Map ? handlers.get("app.thinking.toggle") : undefined;
+    const hidden = shared.thinkingHidden?.();
+    if (typeof toggle !== "function" || hidden === undefined) {
+      thinkingOff = true;
+      return shared.notify(
+        "pi-vim-editor can't fold thinking blocks in this Pi version.",
+        "warning",
+      );
+    }
+    const hide = action === "toggle" ? !hidden : action === "close";
+    if (hidden === hide) return;
+    toggle();
+    if (shared.thinkingHidden?.() === hide) return;
+    thinkingOff = true;
+    shared.notify(
+      "zR and zM now leave thinking blocks alone: Pi's hideThinkingBlock setting doesn't follow Ctrl-T here, as when a project setting pins it.",
+      "warning",
+    );
+  };
 
   const run = (effects: readonly Effect[]) => {
     for (const effect of effects) {
@@ -221,6 +273,7 @@ export function attach(
       if (effect.kind === "clipboard")
         putClipboard(effect.before, effect.count, effect.quiet);
       if (effect.kind === "message") shared.notify(effect.text, "info");
+      if (effect.kind === "fold") fold(effect.action, effect.all);
       if (effect.kind === "scroll") {
         const scrolled = port.scroll(effect.direction, effect.unit);
         if (scrolled === "regular")
@@ -702,8 +755,14 @@ export function attach(
       reconcile(port.read());
       return settle();
     }
-    for (const { segment } of segmenter.segment(text)) perform(segment);
-    settle();
+    let clamped = false;
+    for (const { segment } of segmenter.segment(text)) {
+      // Folds leave the prompt alone, even a cursor a click left past the
+      // last character.
+      if ((state.keys[0] ?? segment) !== "z") clamped = true;
+      perform(segment);
+    }
+    settle(clamped);
   };
 
   // Text that changed from outside ends Visual mode before anyone shows it.
