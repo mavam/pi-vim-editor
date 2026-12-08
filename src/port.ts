@@ -1,5 +1,6 @@
 /**
- * The only module that touches private members of pi-tui's `Editor`.
+ * The only module that touches private members of pi-tui's `Editor`, and
+ * of the TUI it renders in, for scrolling the fullscreen transcript.
  * See docs/design.md §6 and the upstream asks in docs/upstream.md.
  */
 
@@ -42,7 +43,16 @@ export type Port = {
    * as that render would.
    */
   view?(): View;
+  /**
+   * Scroll Pi's fullscreen transcript by half a page or a page, as Pi's own
+   * `tui.altScreen.*` actions do. Checked on every call, since Pi can switch
+   * between fullscreen and regular mode at any time.
+   */
+  scroll(direction: 1 | -1, unit: "half" | "page"): Scrolled;
 };
+
+/** `regular`: Pi is in regular mode; `unsupported`: the TUI isn't Pi's. */
+export type Scrolled = "scrolled" | "regular" | "unsupported";
 
 export type Layout = {
   padding: number;
@@ -71,7 +81,12 @@ type Internals = {
   lastWidth?: number;
   scrollOffset?: number;
   renderedVisibleLineCount?: number;
-  tui?: { terminal?: { rows?: number } };
+  tui?: {
+    terminal?: { rows?: number };
+    mode?: unknown;
+    scrollBy?(lines: number): void;
+    getPrimaryScrollView?(): { viewportHeight?: unknown } | undefined;
+  };
 };
 
 const METHODS = [
@@ -246,6 +261,30 @@ export function portFor(editor: object): Port | undefined {
     layout,
     rows,
     view,
+    scroll(direction, unit) {
+      // The editor's TUI follows Pi's renderer switches, so look up the
+      // methods now rather than when attaching.
+      const tui = e.tui;
+      if (tui?.mode === "regular") return "regular";
+      if (tui?.mode !== "fullscreen") return "unsupported";
+      const height =
+        typeof tui.getPrimaryScrollView === "function"
+          ? tui.getPrimaryScrollView()?.viewportHeight
+          : undefined;
+      if (
+        typeof tui.scrollBy !== "function" ||
+        typeof height !== "number" ||
+        !Number.isFinite(height)
+      )
+        return "unsupported";
+      // The same steps as Pi's half-page and page actions.
+      const lines =
+        unit === "half"
+          ? Math.max(1, Math.floor(height / 2))
+          : Math.max(1, height - 4);
+      tui.scrollBy(direction * lines);
+      return "scrolled";
+    },
   };
 }
 

@@ -4,7 +4,8 @@
  */
 
 import {
-  decodeKittyPrintable,
+  decodePrintableKey,
+  isKeyRelease,
   type KeybindingsManager,
   matchesKey,
   visibleWidth,
@@ -13,7 +14,11 @@ import type { Clipboard } from "./clipboard.js";
 import {
   type BlockInsert,
   type Buffer,
+  CTRL_B,
+  CTRL_D,
+  CTRL_F,
   CTRL_R,
+  CTRL_U,
   CTRL_V,
   clamp,
   countable,
@@ -85,6 +90,18 @@ type Decoratable = {
 
 const PASTE_START = "\x1b[200~";
 const PASTE_END = "\x1b[201~";
+/** Keys that scroll Pi's transcript in NORMAL and Visual mode. */
+const SCROLL_KEYS = [
+  ["ctrl+d", CTRL_D],
+  ["ctrl+u", CTRL_U],
+  ["ctrl+f", CTRL_F],
+  ["ctrl+b", CTRL_B],
+] as const;
+/**
+ * An open autocomplete list keeps the scroll keys it pages with: Pi hands
+ * those to the list before its own shortcuts, such as `Ctrl-D` quitting.
+ */
+const LIST_ACTIONS = ["tui.select.pageUp", "tui.select.pageDown"] as const;
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** Decorate `editor` in place. Returns false if it isn't supported. */
@@ -169,6 +186,8 @@ export function attach(
   const typing = () => state.mode === "insert" || state.mode === "replace";
   // The last completed change, for `.`.
   let last: Change | undefined;
+  // Whether we already warned that this Pi's transcript can't be scrolled.
+  let scrollWarned = false;
 
   const run = (effects: readonly Effect[]) => {
     for (const effect of effects) {
@@ -194,6 +213,21 @@ export function attach(
       if (effect.kind === "clipboard")
         putClipboard(effect.before, effect.count, effect.quiet);
       if (effect.kind === "message") shared.notify(effect.text, "info");
+      if (effect.kind === "scroll") {
+        const scrolled = port.scroll(effect.direction, effect.unit);
+        if (scrolled === "regular")
+          shared.notify(
+            "Scrolling the transcript needs fullscreen mode.",
+            "info",
+          );
+        if (scrolled === "unsupported" && !scrollWarned) {
+          scrollWarned = true;
+          shared.notify(
+            "pi-vim-editor can't scroll the transcript in this Pi version.",
+            "warning",
+          );
+        }
+      }
       if (effect.kind === "quit") {
         if (effect.force || port.read().lines.join("") === "") shared.quit();
         else
@@ -452,9 +486,10 @@ export function attach(
   };
 
   // Keep the NORMAL-mode cursor on a character, and remember what we saw.
-  const settle = () => {
+  // Without `clamped`, the cursor stays even where a click put it.
+  const settle = (clamped = true) => {
     let buf = port.read();
-    if (!typing()) {
+    if (clamped && !typing()) {
       const to = clamp(buf, buf.cursor);
       if (to.col !== buf.cursor.col) port.setCursor(to);
       buf = port.read();
@@ -604,6 +639,19 @@ export function attach(
         return settle();
       }
     }
+    // Ctrl-D, Ctrl-U, Ctrl-F, and Ctrl-B scroll the transcript instead of
+    // editing, unless an open autocomplete list pages with them. Scrolling
+    // leaves the prompt and its cursor alone.
+    const scroll = SCROLL_KEYS.find(([name]) => matchesKey(data, name))?.[1];
+    const listKey = () =>
+      port.autocompleteOpen() &&
+      LIST_ACTIONS.some((action) => keybindings.matches(data, action));
+    if (scroll && !listKey()) {
+      // An editor that wants key releases gets them here too; only presses
+      // scroll, and the release of a key that cancelled a count doesn't.
+      if (!isKeyRelease(data)) perform(scroll);
+      return settle(false);
+    }
     // Ctrl-V starts Visual block mode instead of pasting an image.
     if (matchesKey(data, "ctrl+v")) {
       perform(CTRL_V);
@@ -701,26 +749,15 @@ function native(
   );
 }
 
-// biome-ignore lint/suspicious/noControlCharactersInRegex: modifyOtherKeys
-const MODIFY_OTHER_KEYS = /^\x1b\[27;(\d+);(\d+)~$/;
-
 function isEscape(data: string): boolean {
   return matchesKey(data, "escape") || matchesKey(data, "ctrl+[");
 }
 
 /** Printable text in `data`, or undefined for control and modified keys. */
 function printable(data: string): string | undefined {
-  const kitty = decodeKittyPrintable(data);
-  if (kitty !== undefined) return kitty;
-  // xterm modifyOtherKeys; pi-tui's decodePrintableKey isn't exported yet.
-  const match = data.match(MODIFY_OTHER_KEYS);
-  if (match) {
-    const modifier = (Number(match[1]) - 1) & ~(64 | 128); // ignore locks
-    const code = Number(match[2]);
-    return modifier & ~1 || code < 32 || code > 0x10ffff
-      ? undefined
-      : String.fromCodePoint(code);
-  }
+  // Kitty CSI-u and xterm modifyOtherKeys sequences of printable keys.
+  const key = decodePrintableKey(data);
+  if (key !== undefined) return key;
   for (const char of data) {
     const code = char.codePointAt(0) ?? 0;
     if (code < 32 || code === 127) return undefined;

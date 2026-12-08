@@ -1,6 +1,6 @@
 # pi-vim-editor — architecture design
 
-Status: draft, revised after review · Target host: the latest Pi release (≥ 1.4.0) ·
+Status: draft, revised after review · Target host: the latest Pi release (≥ 1.8.0) ·
 License: MIT
 
 ## 1. Goals and non-goals
@@ -74,7 +74,7 @@ is an exact contract, not "free inheritance":
 
 | Host step | Effect on us |
 | --- | --- |
-| Saves `getText()` of the old editor, calls `setText()` on the new one | Cursor, undo, history, and paste registry of the old editor are **lost**. Paste markers become literal text. This hits every editor extension; it's harmless at `session_start` with an empty prompt. Upstream ask #2. |
+| Saves `getExpandedText()` of the old editor (else `getText()`), calls `setText()` on the new one | Cursor, undo, history, and paste registry of the old editor are **lost**. Pasted blocks survive only as their expanded content. This hits every editor extension; it's harmless at `session_start` with an empty prompt. Upstream ask #2. |
 | **Replaces** `onSubmit`/`onChange` with the default editor's | Never wrap these; neither can an inner factory. |
 | Copies border color, padding, autocomplete, and `actionHandlers` when present | Fine; we don't touch them. |
 | Injects the working indicator only if `embedWorkingStatus === true` | True for Pi's default. Another extension's editor keeps its own choice; we don't force it. |
@@ -177,10 +177,9 @@ stale Enter from submitting. Query text is escaped before the border or status
 capability sees it. No host API or additional editor is needed.
 
 **1. Decode.** Use `pi-tui`'s exported `matchesKey` and
-`decodeKittyPrintable`, plus a few lines decoding xterm `modifyOtherKeys`
-(mirroring the unexported `decodePrintableKey`, upstream ask #3), so Kitty
-CSI-u and `modifyOtherKeys` printable keys, shifted letters, and `Ctrl-[` are
-recognized. Esc means `escape` **or** `ctrl+[` in any encoding.
+`decodePrintableKey`, so Kitty CSI-u and `modifyOtherKeys` printable keys,
+shifted letters, and `Ctrl-[` are recognized the way Pi's editor recognizes
+them. Esc means `escape` **or** `ctrl+[` in any encoding.
 
 **INSERT**
 
@@ -198,6 +197,7 @@ recognized. Esc means `escape` **or** `ctrl+[` in any encoding.
 | Esc, nothing pending | Pass `"\x1b"` through → `app.interrupt`. |
 | Printable key | Engine. Unmapped keys are consumed and cancel pending. |
 | Key bound to `tui.editor.jumpForward`/`jumpBackward` (`Ctrl-]`) | Consume: Pi's jump would swallow the next key outside Vim. |
+| `Ctrl-D`, `Ctrl-U`, `Ctrl-F`, `Ctrl-B` | Engine: scroll the transcript (§6.2), or cancel pending. Consume, unless an open autocomplete list pages with the key. |
 | Anything else (Enter, Tab, arrows, Ctrl/Alt keys, paste) | Cancel pending, pass through. These can still edit text (Tab completion, `Ctrl-Y`, paste); that's intended. |
 
 Consequence: if a user binds a Pi app action to a bare printable key, Vim
@@ -231,6 +231,7 @@ interface Port {
   layout?(width: number): Layout;    // private, optional: see §6.1
   rows?(): Row[];                    // private, optional: see §6.1
   view?(): View;                     // private, optional, scrolls: see §6.1
+  scroll(direction, unit): Scrolled; // private TUI members: see §6.2
 }
 ```
 
@@ -330,6 +331,47 @@ several motions before the next render agree with each other and with what
 that render shows. Upstream ask #4
 would replace this with an editor API for highlighting ranges.
 
+### 6.2 Transcript scrolling
+
+In NORMAL and Visual mode, `Ctrl-D`, `Ctrl-U`, `Ctrl-F`, and `Ctrl-B` scroll
+Pi's fullscreen transcript, the way `tui.altScreen.halfPage*` and `page*`
+do. A user can't bind those actions to these keys: Pi's fullscreen TUI handles
+viewport keys before the focused editor, in every mode, so INSERT would lose
+`Ctrl-U` and `Ctrl-D`. Only the editor knows its mode.
+
+The decorator maps the keys to the engine's `CTRL_D` and the like, as it does
+for `Ctrl-R`. The engine checks them first, before any parsing, so they never
+become the argument of `r`, `f`, or `:`: with nothing pending, they emit a
+`scroll` effect; otherwise they only clear the pending keys. Mode, anchor, and
+block columns stay, so Visual mode keeps its selection, and the decorator
+records the editor without clamping the cursor, so even a cursor a click left
+past the last character stays. Only key presses scroll: an editor that sets
+`wantsKeyRelease` also gets releases, which `matchesKey` matches too.
+
+With autocomplete open, a key bound to `tui.select.pageUp` or `pageDown` goes
+to Pi instead: `CustomEditor` hands those to the list before its app actions.
+`tui.select.up` and `down` don't get that priority, so forwarding them could
+run `app.exit` on an empty prompt; they scroll like any other binding.
+
+`port.scroll()` reaches the TUI through the editor's `tui` member, the
+reference Pi passes to editor factories. It follows Pi's renderer switches,
+so `scroll()` looks everything up on each call and never caches methods: a
+method taken from the fullscreen renderer throws after a switch to regular
+mode. It returns `regular` when `tui.mode` is `regular`, which shows a
+notice, and `unsupported` unless it's `fullscreen`. In fullscreen mode, it
+needs the public `scrollBy(lines)` and the private `getPrimaryScrollView()`,
+whose `viewportHeight` is the transcript's visible height; the terminal's rows
+would include the editor and footer, so pages would skip lines. Without both,
+it returns `unsupported`, too, and the decorator warns once per editor; the
+keys still never reach Pi. Steps are Pi's: `max(1, ⌊h/2⌋)` and
+`max(1, h − 4)`.
+
+`scrollBy` asks for a view-only render, which reuses the transcript's
+rendered lines, but any key the editor handles is followed by Pi's full
+render, so holding a scroll key re-renders the transcript once per repeat,
+like typing does. Upstream ask #6 would remove both the private access and
+this cost.
+
 ### Upstream asks
 
 Drafts in [`upstream.md`](upstream.md):
@@ -339,10 +381,14 @@ Drafts in [`upstream.md`](upstream.md):
    private access in `port.ts`.
 2. Carry editor state (cursor, paste registry, undo) across
    `setEditorComponent()`, or hand the new factory the previous instance.
-3. Export `decodePrintableKey()` from `pi-tui` (`keys.ts:1453`, not exported
-   today).
+3. Done: `pi-tui` exports `decodePrintableKey()`.
 4. Let editor decorators highlight buffer ranges (e.g.
    `Editor.setHighlights(ranges)`), or expose the row layout of the last render.
+5. Export `readClipboardText()` from `pi-coding-agent`, for `"+p` (§8).
+6. Let a focused component scroll the fullscreen transcript: public
+   `scrollBy()` and `viewportHeight` (or `scrollViewport(action)`) on
+   `ViewportTUI`, without forcing a full render, or mode-aware viewport
+   bindings.
 
 ## 7. Mode indicator
 
