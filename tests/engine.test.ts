@@ -2,6 +2,10 @@ import { expect, test } from "bun:test";
 import {
   apply,
   type Buffer,
+  CTRL_B,
+  CTRL_D,
+  CTRL_F,
+  CTRL_U,
   CTRL_V,
   esc,
   overtype,
@@ -16,13 +20,25 @@ import {
  */
 type Screen = { cols: number; top?: number; height?: number };
 
+/** Control keys written as `<C-v>` and the like. */
+const CONTROL: Record<string, string> = {
+  "<C-v>": CTRL_V,
+  "<C-d>": CTRL_D,
+  "<C-u>": CTRL_U,
+  "<C-f>": CTRL_F,
+  "<C-b>": CTRL_B,
+};
+
 /** Run keys on a buffer written as text with `|` at the cursor. */
-function run(
+const run = (...args: Parameters<typeof simulate>) => simulate(...args).text;
+
+/** Like `run`, and also the scrolls the keys asked for, as `down half`. */
+function simulate(
   before: string,
   keys: string,
   textWidth?: number,
   screen?: Screen,
-): string {
+): { text: string; scrolls: string[] } {
   const raw = before.split("\n");
   const line = raw.findIndex((l) => l.includes("|"));
   let buf: Buffer = {
@@ -36,8 +52,9 @@ function run(
   };
   let state: State = { mode: "normal", keys: [] };
   let register: Register | undefined;
-  for (const token of keys.match(/<esc>|<C-v>|./gsu) ?? []) {
-    const key = token === "<C-v>" ? CTRL_V : token;
+  const scrolls: string[] = [];
+  for (const token of keys.match(/<esc>|<C-[vdufb]>|./gsu) ?? []) {
+    const key = CONTROL[token] ?? token;
     const { cursor } = buf;
     if (key === "<esc>") {
       const result = esc(state, buf);
@@ -53,8 +70,12 @@ function run(
       const result = press(state, key, buf, register);
       state = result.state;
       for (const effect of result.effects) {
-        if (effect.kind === "refuse") return "refused";
+        if (effect.kind === "refuse") return { text: "refused", scrolls };
         if (effect.kind === "yank") register = effect.register;
+        if (effect.kind === "scroll")
+          scrolls.push(
+            `${effect.direction > 0 ? "down" : "up"} ${effect.unit}`,
+          );
       }
       buf = apply(buf, result.effects);
     }
@@ -63,7 +84,10 @@ function run(
   const text = buf.lines
     .map((s, i) => (i === l ? `${s.slice(0, col)}|${s.slice(col)}` : s))
     .join("\n");
-  return state.mode === "normal" ? text : `${text} -- ${state.mode}`;
+  return {
+    text: state.mode === "normal" ? text : `${text} -- ${state.mode}`,
+    scrolls,
+  };
 }
 
 const paste = "[paste #1 +3 lines]";
@@ -339,6 +363,24 @@ test.each([
 test("H on a wrapped row lands on its first non-blank", () => {
   const screen = { cols: 4, top: 1, height: 1 };
   expect(run("abcd|  ef", "H", undefined, screen)).toBe("abcd  |ef");
+});
+
+// Scroll keys scroll the transcript, keeping the prompt and any selection.
+// They aren't motions or arguments: they cancel anything pending, a count
+// included, without scrolling.
+test.each([
+  ["foo |bar", "<C-d>", "foo |bar", ["down half"]],
+  ["foo |bar", "<C-u>", "foo |bar", ["up half"]],
+  ["foo |bar", "<C-f>", "foo |bar", ["down page"]],
+  ["foo |bar", "<C-b>", "foo |bar", ["up page"]],
+  ["foo |bar", "vl<C-f>d", "foo |r", ["down page"]],
+  ["foo |bar", "3<C-d>x", "foo |ar", []],
+  ["foo |bar", "d<C-d>x", "foo |ar", []],
+  ["foo |bar", "r<C-d>x", "foo |ar", []],
+  ["foo |bar", "vr<C-d>d", "foo |ar", []],
+  ["foo |bar", ":<C-u>x", "foo |ar", []],
+])("%j + %j → %j, scrolling %j", (before, keys, after, scrolls) => {
+  expect(simulate(before, keys)).toEqual({ text: after, scrolls });
 });
 
 // Without a layout, each line is one row, and nothing is known visible.

@@ -93,6 +93,8 @@ export type Effect =
   /** Put the system clipboard (`"+p`); the host reads it and calls `putText`. */
   /** `quiet` puts our last copy without a warning if reading fails. */
   | { kind: "clipboard"; before: boolean; count: number; quiet?: boolean }
+  /** Scroll Pi's transcript by half a page or a page; not a motion. */
+  | { kind: "scroll"; direction: 1 | -1; unit: "half" | "page" }
   | { kind: "refuse" };
 /** `change` holds the keys of a completed change, for `.` to replay. */
 export type Result = {
@@ -106,6 +108,20 @@ export type Result = {
 export const CTRL_V = "\x16";
 /** The key `press` expects for Ctrl-R. */
 export const CTRL_R = "\x12";
+/** The keys `press` expects for Ctrl-D, Ctrl-U, Ctrl-F, and Ctrl-B. */
+export const CTRL_D = "\x04";
+export const CTRL_U = "\x15";
+export const CTRL_F = "\x06";
+export const CTRL_B = "\x02";
+const SCROLLS: Record<
+  string,
+  { direction: 1 | -1; unit: "half" | "page" } | undefined
+> = {
+  [CTRL_D]: { direction: 1, unit: "half" },
+  [CTRL_U]: { direction: -1, unit: "half" },
+  [CTRL_F]: { direction: 1, unit: "page" },
+  [CTRL_B]: { direction: -1, unit: "page" },
+};
 const INDENT = "  ";
 
 export const initial: State = { mode: "insert", keys: [] };
@@ -354,6 +370,14 @@ export function press(
   options: { unnamed?: boolean } = {},
 ): Result {
   if (state.query) return searchInput(state, { text: key }, buf);
+  // Scrolling isn't a motion or an argument: it cancels anything pending,
+  // including a count, without scrolling, and keeps the mode and selection.
+  const scroll = SCROLLS[key];
+  if (scroll)
+    return {
+      state: { ...state, keys: [] },
+      effects: state.keys.length ? [] : [{ kind: "scroll", ...scroll }],
+    };
   const prefix = state.keys.join("");
   const counted = /^(?:[1-9][0-9]*)?$/.test(prefix);
   const bare = uncounted(state.keys)

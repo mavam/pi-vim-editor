@@ -111,3 +111,35 @@ Extensions that put the system clipboard, like a Vim `"+p`, can use
 reimplement Pi's Wayland and Termux fallbacks (`wl-paste`,
 `termux-clipboard-get`). Exporting the reader keeps them in line with how Pi
 itself reads the clipboard.
+
+## 6. Let a focused component scroll the fullscreen transcript
+
+**What do you want to change?**
+
+Add public members to `ViewportTUI` (and the interactive TUI reference):
+
+```ts
+readonly viewportHeight: number; // rows of the primary scroll view
+scrollBy(lines: number): void;
+```
+
+or a single `scrollViewport(action)` that runs a `tui.altScreen.*`
+scrolling action, such as `"halfPageDown"`. Scrolling from a focused
+component's `handleInput` should only need a view render, like the
+`tui.altScreen.*` keys get.
+
+Alternatively, let viewport bindings depend on a focused component: for
+example, a `capturesViewportInput`-like hook that receives the key and
+decides per key.
+
+**Why?**
+
+Modal editors want `Ctrl-D` and `Ctrl-U` to scroll the transcript in NORMAL
+mode while keeping Pi's editing keys in INSERT mode. Binding
+`tui.altScreen.halfPageDown` to `ctrl+d` scrolls in every mode, because the
+fullscreen TUI handles viewport keys before the focused editor. So the editor
+must scroll itself, which needs `TuiAltScreen.scrollBy()` (public, but not on
+`ViewportTUI`) and the private `getPrimaryScrollView().viewportHeight` for
+page sizes. And after the editor's `handleInput()`, the TUI requests an
+immediate render with changed content, so every scroll key re-renders the
+transcript.

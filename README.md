@@ -49,8 +49,9 @@ Counts work on motions and most edits, as in `3w`, `d3w`, or `2dd`. Keys Vim
 doesn't use, such as Enter, Tab, arrows, and Ctrl or Alt shortcuts, keep
 doing what they do in Pi. The exceptions in NORMAL mode are `Ctrl-V`, which
 starts Visual block mode instead of pasting an image, `Ctrl-R`, which redoes,
-and `Ctrl-]`. While a search query is open, its keys stay with search instead
-of Pi (see **Literal prompt search**).
+`Ctrl-D`, `Ctrl-U`, `Ctrl-F`, and `Ctrl-B`, which scroll the transcript
+instead of editing, and `Ctrl-]`. While a search query is open, its keys stay
+with search instead of Pi (see **Literal prompt search**).
 
 **Modes and Esc**
 
@@ -87,6 +88,24 @@ Use `2}` to move forward two paragraph boundaries or `d}` to delete up to the
 next boundary. Only empty lines separate paragraphs for these motions;
 space/tab-only lines do not. Consecutive empty lines form one separator run.
 These motions do not recognize Markdown, nroff macros, or section markers.
+
+**Scrolling the transcript**
+
+In NORMAL and Visual mode, these keys scroll the conversation above the
+prompt, by the same amounts as Pi's own scrolling keys. The prompt, the cursor,
+and any selection stay as they are.
+
+| Key | Action |
+| --- | --- |
+| `Ctrl-D` / `Ctrl-U` | Scroll down / up half a page |
+| `Ctrl-F` / `Ctrl-B` | Scroll down / up a page, like PageDown / PageUp |
+
+Scrolling needs Pi's fullscreen mode, the default. In regular mode, the
+terminal owns the scrollback, so these keys only show a notice. They never
+edit the prompt in NORMAL mode, and `Ctrl-D` no longer quits Pi there; use
+`:q` or `ZZ`. INSERT mode keeps Pi's keys: `Ctrl-U` deletes to the line start,
+and `Ctrl-D` deletes forward or quits on an empty prompt. On Windows and WSL,
+`Ctrl-F` keeps opening Pi's transcript search.
 
 **Literal prompt search**
 

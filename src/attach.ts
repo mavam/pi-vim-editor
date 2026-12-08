@@ -13,7 +13,11 @@ import type { Clipboard } from "./clipboard.js";
 import {
   type BlockInsert,
   type Buffer,
+  CTRL_B,
+  CTRL_D,
+  CTRL_F,
   CTRL_R,
+  CTRL_U,
   CTRL_V,
   clamp,
   countable,
@@ -85,6 +89,20 @@ type Decoratable = {
 
 const PASTE_START = "\x1b[200~";
 const PASTE_END = "\x1b[201~";
+/** Keys that scroll Pi's transcript in NORMAL and Visual mode. */
+const SCROLL_KEYS = [
+  ["ctrl+d", CTRL_D],
+  ["ctrl+u", CTRL_U],
+  ["ctrl+f", CTRL_F],
+  ["ctrl+b", CTRL_B],
+] as const;
+/** What an open autocomplete list moves with; it keeps those keys. */
+const LIST_ACTIONS = [
+  "tui.select.up",
+  "tui.select.down",
+  "tui.select.pageUp",
+  "tui.select.pageDown",
+] as const;
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** Decorate `editor` in place. Returns false if it isn't supported. */
@@ -169,6 +187,8 @@ export function attach(
   const typing = () => state.mode === "insert" || state.mode === "replace";
   // The last completed change, for `.`.
   let last: Change | undefined;
+  // Whether we already warned that this Pi's transcript can't be scrolled.
+  let scrollWarned = false;
 
   const run = (effects: readonly Effect[]) => {
     for (const effect of effects) {
@@ -194,6 +214,21 @@ export function attach(
       if (effect.kind === "clipboard")
         putClipboard(effect.before, effect.count, effect.quiet);
       if (effect.kind === "message") shared.notify(effect.text, "info");
+      if (effect.kind === "scroll") {
+        const scrolled = port.scroll(effect.direction, effect.unit);
+        if (scrolled === "regular")
+          shared.notify(
+            "Scrolling the transcript needs fullscreen mode.",
+            "info",
+          );
+        if (scrolled === "unsupported" && !scrollWarned) {
+          scrollWarned = true;
+          shared.notify(
+            "pi-vim-editor can't scroll the transcript in this Pi version.",
+            "warning",
+          );
+        }
+      }
       if (effect.kind === "quit") {
         if (effect.force || port.read().lines.join("") === "") shared.quit();
         else
@@ -603,6 +638,16 @@ export function attach(
         state = { ...state, keys: keys.length > 1 ? keys : [] };
         return settle();
       }
+    }
+    // Ctrl-D, Ctrl-U, Ctrl-F, and Ctrl-B scroll the transcript instead of
+    // editing, unless an open autocomplete list moves with them.
+    const scroll = SCROLL_KEYS.find(([name]) => matchesKey(data, name))?.[1];
+    const listKey = () =>
+      port.autocompleteOpen() &&
+      LIST_ACTIONS.some((action) => keybindings.matches(data, action));
+    if (scroll && !listKey()) {
+      perform(scroll);
+      return settle();
     }
     // Ctrl-V starts Visual block mode instead of pasting an image.
     if (matchesKey(data, "ctrl+v")) {

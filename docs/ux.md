@@ -39,9 +39,10 @@ Esc Esc from INSERT aborts a running agent.
 
 Exceptions in NORMAL: `Ctrl-]` (Pi's jump-to-char) does nothing, `Ctrl-V`
 starts Visual block mode instead of Pi's image paste (which still works in
-INSERT mode), `Ctrl-R` redoes, and a Pi action bound to a bare printable key is
-shadowed by Vim. A pending search owns its input instead; see **Literal prompt
-search** below.
+INSERT mode), `Ctrl-R` redoes, `Ctrl-D`, `Ctrl-U`, `Ctrl-F`, and `Ctrl-B`
+scroll the transcript (see **Scrolling the transcript** below), and a Pi action
+bound to a bare printable key is shadowed by Vim. A pending search owns its
+input instead; see **Literal prompt search** below.
 
 ## 4. NORMAL mode (v0.1)
 
@@ -139,6 +140,34 @@ From mid-line it keeps the prefix. Visual selections keep their shape:
 `v}` is characterwise and includes the destination, while `V}` is linewise.
 As with other motions here, an empty yank range (for example, `y{` at the
 prompt’s start) leaves the previous register unchanged, unlike Vim.
+
+### Scrolling the transcript
+
+| Key | Action |
+| --- | --- |
+| `Ctrl-D` / `Ctrl-U` | Scroll Pi's transcript down / up half a page |
+| `Ctrl-F` / `Ctrl-B` | Scroll it down / up a page, like PageDown / PageUp |
+
+These keys scroll the conversation, not the prompt: in Pi's fullscreen mode,
+that's what needs scrolling, and the prompt has its own motions. The steps
+are Pi's own: half of the transcript's visible rows, or all of them but four.
+Scrolling to the end follows new output again, as with Pi's keys.
+
+- They work in NORMAL and all Visual modes. The prompt, the cursor, and the
+  selection stay as they are, and nothing changes for `u` or `.`.
+- They aren't motions and take no count. With a pending count or command
+  (`3`, `d`, `r`, `f`, `:q`), they cancel it without scrolling.
+- In regular mode, the terminal owns the scrollback. They show a notice
+  instead of scrolling, and still never edit.
+- With an open autocomplete list, a key bound to moving through the list
+  (`tui.select.up`, `down`, `pageUp`, or `pageDown`) moves through it instead.
+- In NORMAL and Visual mode, they shadow whatever Pi or another extension
+  binds to them: `Ctrl-D` no longer quits on an empty prompt (use `:q` or
+  `ZZ`), and `Ctrl-U` no longer deletes. INSERT mode keeps Pi's keys.
+- Keys Pi handles before the editor keep Pi's behavior in every mode: on
+  Windows and WSL, `Ctrl-F` opens transcript search. If you bound these keys to
+  Pi's `tui.altScreen.*` scrolling actions, remove those bindings, or INSERT
+  mode loses `Ctrl-U`.
 
 ### Literal prompt search
 
@@ -480,6 +509,9 @@ Deliberate, to keep the scope small:
   was typed after it, overwriting as Replace mode does.
 - **Redo** only redoes what `u` undid, not Pi's own undo (`Ctrl-_`), and
   takes no count.
+- **`Ctrl-D` / `Ctrl-U` / `Ctrl-F` / `Ctrl-B`** scroll Pi's transcript, not
+  the prompt, and leave the cursor where it is. They take no count, so
+  there's no `'scroll'` option, and `Ctrl-E` / `Ctrl-Y` stay with Pi.
 - **Clipboard:** `"+` and `"*` are the only named registers; `"*` isn't the
   primary selection. In Visual mode, `"+p` puts the unnamed register, like
   plain `p`.
@@ -564,4 +596,5 @@ holds the same text unless something outside Pi changed the clipboard.
 | `$` | On the last character, as in Vim |
 | Undo granularity | One step per Vim change, from the command that enters INSERT to Esc. Typing in the initial INSERT mode follows Pi's steps |
 | Edits across paste markers | Refused |
-| Passthrough keys that edit in NORMAL | Allowed, except `Ctrl-]` |
+| Passthrough keys that edit in NORMAL | Allowed, except `Ctrl-]`, and `Ctrl-D`, `Ctrl-U`, `Ctrl-F`, `Ctrl-B`, which scroll |
+| What `Ctrl-D` / `Ctrl-U` / `Ctrl-F` / `Ctrl-B` scroll | Pi's transcript, in fullscreen mode; a notice in regular mode |

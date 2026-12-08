@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { CustomEditor } from "@earendil-works/pi-coding-agent";
+import { getKeybindings, setKeybindings } from "@earendil-works/pi-tui";
 import { attach, type Shared } from "../src/attach.ts";
 import { portFor } from "../src/port.ts";
 import type { VimEditorCapability } from "../src/status.ts";
@@ -15,6 +16,7 @@ const status = (editor: object) => capability(editor)?.status();
 function setup(
   position: Shared["position"] = "bottom-right",
   Editor: typeof CustomEditor = CustomEditor,
+  screen: object = tui,
 ) {
   const notes: string[] = [];
   const copies: string[] = [];
@@ -38,7 +40,7 @@ function setup(
     paint: (_insert, text) => `<${text.trim()}>`,
   };
   const keybindings = createKeybindings();
-  const editor = new Editor(tui as never, theme as never, keybindings);
+  const editor = new Editor(screen as never, theme as never, keybindings);
   attach(editor, keybindings, shared);
   const type = (...keys: string[]) => {
     for (const key of keys) editor.handleInput(key);
@@ -1053,4 +1055,84 @@ test("H does nothing when an editor rearranges Pi's rows", () => {
   expect(editor.getCursor()).toEqual({ line: 9, col: 1 });
   type("g", "k");
   expect(editor.getCursor()).toEqual({ line: 8, col: 1 });
+});
+
+/** A fullscreen TUI whose transcript shows `height` rows, recording scrolls. */
+function fullscreen(height?: number) {
+  const scrolls: number[] = [];
+  const screen = {
+    ...tui,
+    mode: "fullscreen",
+    scrollBy: (lines: number) => scrolls.push(lines),
+    getPrimaryScrollView:
+      height === undefined ? undefined : () => ({ viewportHeight: height }),
+  };
+  return { screen, scrolls };
+}
+
+test("Ctrl-D, Ctrl-U, Ctrl-F, and Ctrl-B scroll the transcript in NORMAL and Visual mode", () => {
+  const { screen, scrolls } = fullscreen(20);
+  const { editor, type, notes } = setup("bottom-right", CustomEditor, screen);
+  type(..."foo bar", "\x1b", "\x04", "\x15", "\x06", "\x02");
+  expect(scrolls).toEqual([10, -10, 16, -16]);
+  expect(editor.getText()).toBe("foo bar");
+  // Visual mode keeps its selection; a count only cancels.
+  type("v", "h", "\x04", "d", "3", "\x06");
+  expect(scrolls).toEqual([10, -10, 16, -16, 10]);
+  expect(editor.getText()).toBe("foo b");
+  // INSERT mode keeps Pi's keys: Ctrl-U deletes to the line start.
+  type("i", "\x15");
+  expect(editor.getText()).toBe("b");
+  expect(notes).toEqual([]);
+});
+
+test("scroll keys never edit when Pi can't scroll the transcript", () => {
+  const regular = setup();
+  regular.type(..."foo", "\x1b", "\x04", "\x15");
+  expect(regular.editor.getText()).toBe("foo");
+  expect(regular.notes).toEqual([
+    "Scrolling the transcript needs fullscreen mode.",
+    "Scrolling the transcript needs fullscreen mode.",
+  ]);
+  // Fullscreen without the viewport internals warns once.
+  const { screen, scrolls } = fullscreen();
+  const old = setup("bottom-right", CustomEditor, screen);
+  old.type(..."foo", "\x1b", "\x04", "\x15");
+  expect(old.editor.getText()).toBe("foo");
+  expect(scrolls).toEqual([]);
+  expect(old.notes).toEqual([
+    "pi-vim-editor can't scroll the transcript in this Pi version.",
+  ]);
+});
+
+test("an open autocomplete list keeps the scroll keys it moves with", async () => {
+  const { screen, scrolls } = fullscreen(20);
+  const { editor, keybindings, type } = setup(
+    "bottom-right",
+    CustomEditor,
+    screen,
+  );
+  // Pi's editor reads the global keybindings, which are these in Pi.
+  const global = getKeybindings();
+  setKeybindings(keybindings);
+  try {
+    keybindings.setUserBindings({ "tui.select.pageDown": "ctrl+d" });
+    const items = ["alpha", "beta"].map((value) => ({ value, label: value }));
+    editor.setAutocompleteProvider({
+      getSuggestions: async () => ({ items, prefix: "" }),
+      applyCompletion: (lines, cursorLine, cursorCol) => ({
+        lines,
+        cursorLine,
+        cursorCol,
+      }),
+    });
+    type(..."foo ", "\x1b", "\t");
+    await Bun.sleep(10);
+    expect(editor.isShowingAutocomplete()).toBe(true);
+    type("\x04", "\x15");
+    expect(scrolls).toEqual([-10]);
+    expect(editor.getText()).toBe("foo ");
+  } finally {
+    setKeybindings(global);
+  }
 });
