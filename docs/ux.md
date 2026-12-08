@@ -513,7 +513,9 @@ Deliberate, to keep the scope small:
 - **`{n}g0` / `{n}g^`** take no count.
 - **Word, quote, and bracket objects** stay on the current line; sentence
   and paragraph objects can span lines. Bracket objects need the cursor inside
-  the brackets, and `a"` doesn't take the surrounding whitespace.
+  the brackets, and `a"` doesn't take the surrounding whitespace. Repeating
+  a bracket object in Visual mode (`vabab`) keeps the current pair instead
+  of growing to the enclosing one.
 - **`%`** also matches brackets inside quotes.
 - **Sentences:** only empty lines end paragraphs; nroff macros (`.PP`, `.SH`,
   …) from `'paragraphs'` and `'sections'` and form feeds don't, and the
@@ -522,7 +524,8 @@ Deliberate, to keep the scope small:
   in Visual mode does nothing instead of swapping with the previous
   selection, and `gi` without a previous position does nothing instead of
   acting like `i`. Their positions don't follow later edits, not even
-  deleted lines, and there are no `'<`, `'>`, or `` `^ `` marks.
+  deleted lines, and there are no `'<`, `'>`, or `` `^ `` marks. After
+  Visual `p`, `gv` selects the replaced area again, not the put text.
 - **Visual mode:** a charwise selection ending on a non-empty line keeps its
   newline, so `v$d` keeps it too. Selecting an empty line includes its newline.
   Block `p` / `P` do nothing. Text that changes from

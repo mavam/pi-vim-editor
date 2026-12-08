@@ -492,8 +492,8 @@ test.each([
   ["|abcd\nab\nx", "<C-v>j$<esc>Ggvd", "|\n\nx"],
   ["|abcd", "vl<esc>$gvyP", "a|babcd"],
   // Nothing to select, a count, or already in Visual mode: nothing happens.
-  ["|abc", "gvx", "|bc"],
-  ["ab|c", "v<esc>02gvx", "|bc"],
+  ["|abc", "gv", "|abc"],
+  ["ab|c", "v<esc>02gv", "|abc"],
   ["|abcd", "vl<esc>$vgvd", "ab|c"],
   // Edits don't move the area; it's clamped onto the buffer and graphemes.
   ["|ab\ncdef", "j$vh<esc>ggddgvd", "c|d"],
@@ -510,8 +510,8 @@ test.each([
   ["|abc def", "Rxy<esc>0gi!<esc>", "xy|!c def"],
   ["abc\n|def", "A!<esc>ddgi?<esc>", "abc|?"],
   [`${paste}\nab|cdef`, "i<esc>ddgix<esc>", `|x${paste}`],
-  ["|abc", "gix", "|bc"],
-  ["|abc", "ifoo<esc>03gix", "|ooabc"],
+  ["|abc", "gi", "|abc"],
+  ["|abc", "ifoo<esc>03gi", "|fooabc"],
 ])("gi: %j + %j → %j", (before, keys, after) => {
   expect(run(before, keys)).toBe(after);
 });

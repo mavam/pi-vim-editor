@@ -634,10 +634,14 @@ test("gv isn't a change, and repeating a Visual change keeps its area", () => {
   const { editor, shared, type } = setup();
   type(..."abc def ghi jkl", "\x1b", "0", "v", "l", "x", "w", ".");
   expect(editor.getText()).toBe("c f ghi jkl");
-  type("g", "v", "\x1b", "u");
-  expect(editor.getText()).toBe("c def ghi jkl");
+  // `.` still repeats `vlx` after `gv`, which took no undo step either.
+  type("g", "v", "\x1b");
   expect(shared.register?.text).toBe("de");
-  // As in Vim, `.` didn't change what `gv` selects.
+  type("w", ".");
+  expect(editor.getText()).toBe("c ghi jkl");
+  type("u", "u");
+  expect(editor.getText()).toBe("c def ghi jkl");
+  // As in Vim, neither `.` changed what `gv` selects.
   type("0", "g", "v", "d");
   expect(editor.getText()).toBe("def ghi jkl");
 });
