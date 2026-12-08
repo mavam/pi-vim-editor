@@ -432,8 +432,12 @@ export function attach(
     if (state.query) cancelledQuery = true;
     const changed = buf.lines.join("\n") !== seenText;
     // A click moves a selection's end. If text changes later, `gv` gets the
-    // selection as it was last seen, before the change.
-    if (!changed) seenCursor = buf.cursor;
+    // selection as it was last seen, before the change. Each click becomes
+    // what was seen, so clicking back to an earlier spot counts, too.
+    if (!changed) {
+      seen = fingerprint(buf);
+      seenCursor = buf.cursor;
+    }
     if (changed && isVisual(state.mode)) state = unselect(state, seenCursor);
     else state = { ...state, keys: [], query: undefined };
   };

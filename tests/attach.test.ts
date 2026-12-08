@@ -652,14 +652,22 @@ test("gv selects what Visual mode last showed when outside text ended it", () =>
   editor.setText("hello world");
   type("g", "v", "d");
   expect(editor.getText()).toBe("lo world");
-  // Including where a click put the cursor.
-  editor.setText("abcde");
-  type("0", "v");
-  portFor(editor)?.setCursor({ line: 0, col: 3 });
-  editor.render(40);
-  editor.setText("ABCDE");
-  type("g", "v", "d");
-  expect(editor.getText()).toBe("E");
+  // Including where clicks put the cursor, also back where it was.
+  const port = portFor(editor);
+  for (const [clicks, after] of [
+    [[3], "E"],
+    [[3, 0], "BCDE"],
+  ] as const) {
+    editor.setText("abcde");
+    type("0", "v");
+    for (const col of clicks) {
+      port?.setCursor({ line: 0, col });
+      editor.render(40);
+    }
+    editor.setText("ABCDE");
+    type("g", "v", "d");
+    expect(editor.getText()).toBe(after);
+  }
 });
 
 test("an Ex command ends Visual mode like Esc, for gv", () => {
