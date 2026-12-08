@@ -49,7 +49,8 @@ export type Mode =
   | "vline"
   | "vblock";
 export type Find = { key: string; arg: string };
-type Search = { text: string; direction: 1 | -1 };
+/** `word`: whole words only, like Vim's `\<word\>` from `*` and `#`. */
+type Search = { text: string; direction: 1 | -1; word?: boolean };
 type Query = Search & { count: number; unsupported?: boolean };
 /** The last Visual selection, for `gv`: its mode, both ends, and block `$`. */
 export type Area = {
@@ -230,10 +231,11 @@ export function searchInput(
           },
         ],
       };
-    // An empty query reuses the text, but / and ? still choose the direction.
-    const text = query.text || state.search?.text;
-    if (!text) return noSearch(done);
-    const search = { text, direction: query.direction };
+    // An empty query repeats the last search, whole-word flag included, but
+    // / and ? still choose the direction.
+    const last = query.text ? { text: query.text } : state.search;
+    if (!last) return noSearch(done);
+    const search = { ...last, direction: query.direction };
     return searchMotion({ ...done, search }, buf, search, query.count);
   }
   const text =
@@ -247,7 +249,66 @@ function noSearch(state: State): Result {
   return { state, effects: [{ kind: "message", text: "No previous search." }] };
 }
 
-/** Literal matches must start/end at grapheme boundaries and avoid markers. */
+/**
+ * `*` and `#`: search in `direction` for the keyword under the cursor, as a
+ * whole word unless `g` came first. The search starts at the keyword, so the
+ * one under the cursor matches only after wrapping around.
+ */
+function starSearch(
+  state: State,
+  buf: Buffer,
+  direction: 1 | -1,
+  word: boolean,
+  count: number,
+): Result {
+  const found = keyword(buf);
+  if (!found)
+    return {
+      state,
+      effects: [{ kind: "message", text: "No word under the cursor." }],
+    };
+  const search: Search = word
+    ? { text: found.text, direction, word }
+    : { text: found.text, direction };
+  return searchMotion(
+    { ...state, search },
+    { ...buf, cursor: found.start },
+    search,
+    count,
+  );
+}
+
+/**
+ * Vim's keyword for `*`: the word under the cursor, else the first word after
+ * it on the line, else the first run of other non-blank characters at or
+ * after it. Words are what `w` and `iw` see; a pasted block is neither.
+ */
+function keyword(buf: Buffer): { text: string; start: Pos } | undefined {
+  const { cursor } = buf;
+  const line = buf.lines[cursor.line];
+  const spans = clusters(line, buf.pastes);
+  const classes = spans.map((span) => classify(text(line, span)));
+  for (const wanted of [2, 1]) {
+    let start = clusterIndex(spans, cursor.col);
+    while (start < spans.length && classes[start] !== wanted) start++;
+    if (start === spans.length) continue;
+    while (start > 0 && classes[start - 1] === wanted) start--;
+    let end = start;
+    while (end + 1 < spans.length && classes[end + 1] === wanted) end++;
+    return {
+      text: line.slice(spans[start].start, spans[end].end),
+      start: { line: cursor.line, col: spans[start].start },
+    };
+  }
+  return undefined;
+}
+
+/**
+ * Literal matches must start/end at grapheme boundaries and avoid markers.
+ * A whole-word search, like Vim's `\<word\>`, also needs a match that starts
+ * with a word character not to follow one, and one that ends with a word
+ * character not to precede one.
+ */
 function searchMotion(
   state: State,
   buf: Buffer,
@@ -258,6 +319,9 @@ function searchMotion(
   const boundaries = new Set<number>();
   const positions = new Map<number, Pos>();
   const opaque: Span[] = [];
+  // Offsets where a word character starts, and where one ends.
+  const wordStarts = new Set<number>();
+  const wordEnds = new Set<number>();
   let offset = 0;
   let cursor = 0;
   buf.lines.forEach((line, row) => {
@@ -266,6 +330,10 @@ function searchMotion(
       boundaries.add(offset + span.start);
       boundaries.add(offset + span.end);
       positions.set(offset + span.start, { line: row, col: span.start });
+      if (classify(line.slice(span.start, span.end)) === 2) {
+        wordStarts.add(offset + span.start);
+        wordEnds.add(offset + span.end);
+      }
     }
     boundaries.add(offset);
     boundaries.add(offset + line.length);
@@ -275,6 +343,12 @@ function searchMotion(
       opaque.push({ start: offset + span.start, end: offset + span.end });
     offset += line.length + 1;
   });
+  const edges = clusters(search.text, new Set());
+  const isWord = (span?: Span) =>
+    span !== undefined &&
+    classify(search.text.slice(span.start, span.end)) === 2;
+  const head = search.word && isWord(edges[0]);
+  const tail = search.word && isWord(edges.at(-1));
   const matches: number[] = [];
   for (
     let at = text.indexOf(search.text);
@@ -285,7 +359,9 @@ function searchMotion(
     if (
       positions.has(at) &&
       boundaries.has(end) &&
-      !opaque.some((span) => span.start < end && at < span.end)
+      !opaque.some((span) => span.start < end && at < span.end) &&
+      !(head && wordEnds.has(at)) &&
+      !(tail && wordStarts.has(end))
     )
       matches.push(at);
   }
@@ -429,14 +505,19 @@ export function press(
       state: { ...state, keys: [] },
       effects: state.keys.length ? [] : [{ kind: "scroll", ...scroll }],
     };
-  const prefix = state.keys.join("");
+  // `*` and `#` search for the word under the cursor; after `g`, also for
+  // parts of words.
+  const star = key === "*" || key === "#";
+  const partial = star && state.keys.at(-1) === "g";
+  const keys = partial ? state.keys.slice(0, -1) : state.keys;
+  const prefix = keys.join("");
   const counted = /^(?:[1-9][0-9]*)?$/.test(prefix);
-  const bare = uncounted(state.keys)
+  const bare = uncounted(keys)
     .keys.join("")
     .replace(/^(?:"[+*])+/, "");
   const operator =
     OPERATORS.some((op) => op === bare) || bare === ">" || bare === "<";
-  if ((counted || operator) && ["/", "?", "n", "N"].includes(key)) {
+  if ((counted || operator) && (star || ["/", "?", "n", "N"].includes(key))) {
     const count = Math.min(Number(prefix) || 1, MAX_COUNT);
     const done = { ...state, keys: [] };
     if (key === "/" || key === "?")
@@ -462,6 +543,8 @@ export function press(
           },
         ],
       };
+    if (star)
+      return starSearch(done, buf, key === "*" ? 1 : -1, !partial, count);
     if (!state.search) return noSearch(done);
     const search = {
       ...state.search,
@@ -1707,6 +1790,8 @@ function parse(keys: readonly string[]): Command | "pending" | "invalid" {
       return n === undefined && /^[ZQ]$/.test(next)
         ? { kind: "edit", key: `Z${next}` }
         : "invalid";
+    // `>g` waits for `*` or `#`, which cancel it like `>n` does.
+    if (next === "g" && i + 1 === keys.length) return "pending";
     return next === key
       ? { kind: "edit", key: key + key, count: n }
       : "invalid";

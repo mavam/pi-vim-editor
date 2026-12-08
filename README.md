@@ -138,14 +138,23 @@ change the direction of later `n`. Counts work (`2/text`, `3n`). Search wraps
 with a notice. Enter on an empty query reuses the last accepted text in the
 chosen `/` or `?` direction. No match leaves the cursor in place with a notice.
 
-The border shows the query unless `indicator` is `none`. Backspace deletes
-its last grapheme; Esc or `Ctrl-[` cancels without moving. Enter confirms,
-**never submits**. Paste adds to the query, including line breaks; other
-shortcuts and navigation keys are ignored until you confirm or cancel.
+| Key | Action |
+| --- | --- |
+| `*` / `#` | Search forward / backward for the word under the cursor, as a whole word |
+| `g*` / `g#` | Same, also inside longer words |
+
+Without a word under the cursor, `*` and `#` use the next one on the line.
+They take counts, match case-sensitively, and set the search `n` and `N`
+repeat.
+
+The border shows a `/` or `?` query unless `indicator` is `none`. Backspace
+deletes its last grapheme; Esc or `Ctrl-[` cancels without moving. Enter
+confirms, **never submits**. Paste adds to the query, including line breaks;
+other shortcuts and navigation keys are ignored until you confirm or cancel.
 External cursor or text changes cancel the query. Search memory is private
 to each editor and resets after submit.
 
-Operator search (`d/text`, `cn`, and similar) isn't supported: it cancels
+Operator search (`d/text`, `cn`, `d*`, and similar) isn't supported: it cancels
 without editing. Instead, use `v/text`, Enter, then `d`, `c`, or `y` to act on
 the inclusive selection. There is no regex, query history UI, or live preview.
 
@@ -258,7 +267,7 @@ published npm release may not yet include its latest features.
 | `.` repeat | ✅ | ✅ | ✅ | ❌ | ❌ | ⚠️ limited | ✅ |
 | Redo | `Ctrl-R` | `Ctrl-R` | `Ctrl-R` | `U` | `Ctrl-R` | `Ctrl-R` | `Ctrl-R` |
 | Replace mode `R` | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | ✅ |
-| Search `/` `?` `n` | ✅ literal | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ smart-case |
+| Search `/` `?` `n` | ✅ literal; `*` `#` | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ smart-case |
 | Scrolling `Ctrl-D` | Transcript² | Prompt | ❌ | Transcript², opt-in | ❌ | Prompt | Prompt, transcript |
 | Folds `zo` `zc` | Global | ❌ | ❌ | ❌ | ❌ | ❌ | Per block |
 | Macros, named registers | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |

@@ -623,16 +623,24 @@ are installed.
   collapses everything into one undo step. `{n}.` becomes the count if the
   command takes one (`countable()`) and sticks for the next `.`; Visual
   changes ignore it.
-- **Literal search:** the engine keeps the accepted text/direction separately
-  from `find` and the pending draft. It scans the joined prompt with literal
-  string matching, admitting only grapheme-boundary matches at valid cursor
-  positions and rejecting any overlap with registered paste-marker spans.
+- **Literal search:** the engine keeps the accepted text, direction, and a
+  whole-word flag separately from `find` and the pending draft. It scans the
+  joined prompt with literal string matching, admitting only grapheme-boundary
+  matches at valid cursor positions and rejecting any overlap with registered
+  paste-marker spans. With the flag, a match that starts with a word character
+  (`classify` in `text.ts`, as for `w`) can't follow one, and one that ends
+  with a word character can't precede one, like Vim's `\<` and `\>`, which Vim
+  adds only at word characters too. `*` and `#` take the keyword under or
+  after the cursor on its line (never a paste marker), set the flag unless `g`
+  came first, and search from the keyword's start. A non-empty `/` or `?`
+  query clears the flag; an empty one repeats the last search with it.
   Counts choose among matching starts modulo their number; wrap and failure
-  produce message effects. Confirmation and `n`/`N` emit only moves/messages,
-  never register or change effects. Mode changes preserve search memory;
+  produce message effects. Confirmation, `n`/`N`, and `*`/`#` emit only
+  moves/messages, never register or change effects. Mode changes preserve search memory;
   submit/editor replacement clears it. Operator search is intentionally not
   part of the synchronous operator parser or dot replay: an operator followed
-  by `/` or `?` captures a discard-only query, while `n`/`N` cancel it.
+  by `/` or `?` captures a discard-only query, while `n`, `N`, `*`, `#`, `g*`,
+  and `g#` cancel it. `>g` and `<g` stay pending for that.
 - **Manual reflow:** `gq` and `gw` reuse operator ranges, expanded to whole
   touched lines. The engine checks every such line for paste markers before
   formatting. `reflow.ts` wraps space/tab-delimited words, retains blank

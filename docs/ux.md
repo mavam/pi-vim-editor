@@ -52,7 +52,7 @@ the same two defaults; see **Folding the transcript** below.
 ## 4. NORMAL mode (v0.1)
 
 Counts: `{n}` works on the motions `h j k l w b e W B E f F t T ; , $ ( ) H L`,
-on `/`, `?`, `n`, `N`, on
+on `/`, `?`, `n`, `N`, `*`, `#`, `g*`, `g#`, on
 `{n}G` / `{n}gg`, `ge` / `gE`, `gj` / `gk` / `g$`, on operators (`2dd`, `3cw`, `y3j`; `2d3w`
 deletes six words), on word, sentence, and paragraph objects (`2diw`, `d3aW`,
 `d2as`, `d2ap`), and on `x`, `X`, `s`,
@@ -243,8 +243,28 @@ actual line break to search across prompt lines.
   active endpoint; cancel preserves both endpoints. Search alone never
   changes text, registers, undo/redo, or the last `.` change.
 
-The query uses the border label, without a dialog, live preview, or match
-highlighting. Printable input appends to it; Backspace deletes one grapheme.
+`*` searches forward and `#` backward for the word under the cursor, as a
+whole word: `*` on `foo` skips `foobar` and `foo_1`. `g*` and `g#` also find
+it inside other words.
+
+- The word is the one under the cursor, or else the first one after it on
+  the line. Words are what `w` and `iw` see: letters, digits, `_`, and CJK
+  characters. Without a word there, it's the first run of other non-blank
+  characters at or after the cursor, such as `->`, which then matches
+  anywhere, as in Vim. Without either, a notice says so. A pasted block is
+  never the word, nor a word character next to a match.
+- Search starts at the word's start, so `*` goes to the next occurrence and
+  `#` to the previous one, wrapping around the prompt with the usual notice;
+  a sole occurrence returns to its start. Counts choose the nth match (`3*`,
+  `2g#`). Matching is literal and case-sensitive, like `/`.
+- `n` and `N` repeat it like a `/` or `?` search, so after `#`, `n` goes
+  backward. After `*` and `#`, they keep matching whole words. A new `/` or
+  `?` query drops that; an empty one repeats it with the last search.
+- In Visual modes, they move the active end like `n`, keeping the anchor and
+  shape. They search for the word under the cursor, not the selection.
+
+A `/` or `?` query uses the border label, without a dialog, live preview, or
+match highlighting. Printable input appends to it; Backspace deletes one grapheme.
 Enter confirms without submitting; Esc or `Ctrl-[` cancels without interrupting
 Pi. Bracketed paste appends literal text, converting CRLF and CR to LF, and
 never inserts into the prompt. Control characters appear escaped in the label.
@@ -253,11 +273,11 @@ action while the query is open. A narrow border may omit the label as usual.
 
 External cursor or text changes cancel the query; the next input is consumed
 so a pending Enter cannot accidentally submit. External text changes also end
-Visual mode. Operator search (`d/text`, `c?text`, `yn`, `gqN`, and similar) isn't
-supported. `/` and `?` after an operator collect and discard the query through
-Enter or Esc, without editing; `n` and `N` cancel the operator with a notice.
-Use Visual search followed by an operator instead; its range includes the
-matched character. Regex, word-under-cursor `*`/`#`, search offsets, query
+Visual mode. Operator search (`d/text`, `c?text`, `yn`, `d*`, `gqN`, and
+similar) isn't supported. `/` and `?` after an operator collect and discard the
+query through Enter or Esc, without editing; `n`, `N`, `*`, `#`, `g*`, and `g#`
+cancel the operator with a notice. Use Visual search followed by an operator
+instead; its range includes the matched character. Regex, search offsets, query
 history UI, and operator search remain out of scope.
 
 ### Operators
@@ -566,6 +586,10 @@ Deliberate, to keep the scope small:
   outside Vim (Pi's history, another extension, `Ctrl-H`) ends Visual mode.
 - **Words and case:** CJK characters are word characters like letters; `~`,
   `gu`, and `gU` use JavaScript's Unicode case mapping.
+- **`*` and `#`** use those word characters, not `'iskeyword'`, so `*` on
+  `foo` in `foo漢字` searches for all of `foo漢字`. Like `/`, they're always
+  case-sensitive, regardless of `'ignorecase'`, and leave no search history
+  or jump marks.
 - **Block `I`, `A`, and `c`** copy typed text to the other lines only if it's
   a single line without pasted blocks, as Vim does for single lines.
 - **Pasted blocks:** `J`, `>`, and `<` keep them; other edits that touch one
