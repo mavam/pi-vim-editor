@@ -268,7 +268,7 @@ published npm release may not yet include its latest features.
 | `.` repeat | ✅ | ✅ | ✅ | ❌ | ❌ | ⚠️ limited | ✅ |
 | Redo | `Ctrl-R` | `Ctrl-R` | `Ctrl-R` | `U` | `Ctrl-R` | `Ctrl-R` | `Ctrl-R` |
 | Replace mode `R` | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | ✅ |
-| Search `/` `?` `n` | ✅ literal; `*` `#` | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ smart-case |
+| Search `/` `?` `*` `#` | ✅ literal | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ smart-case |
 | Scrolling `Ctrl-D` | Transcript² | Prompt | ❌ | Transcript², opt-in | ❌ | Prompt | Prompt, transcript |
 | Folds `zo` `zc` | Global | ❌ | ❌ | ❌ | ❌ | ❌ | Per block |
 | Macros, named registers | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
