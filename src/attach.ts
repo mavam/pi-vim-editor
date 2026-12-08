@@ -531,12 +531,18 @@ export function attach(
   let changes = 0;
   let settled = "";
   let puts: Promise<void> = Promise.resolve();
+  // The host the editor serves, counted up on each rebind: a put from an
+  // earlier host must not land in the next session, even on the same text.
+  let generation = 0;
   const snapshot = () =>
     `${state.mode}|${state.query ? label(state) : ""}|${fingerprint(port.read())}`;
   const putClipboard = (before: boolean, count: number, quiet = false) => {
     const at = changes;
+    const host = generation;
     puts = puts.then(async () => {
+      if (generation !== host) return;
       const { register, warning } = await shared.clipboard.read();
+      if (generation !== host) return;
       // A plain `p` falls back to our last copy silently, e.g. over SSH.
       if (warning && !(quiet && register)) shared.notify(warning, "warning");
       if (!register) return;
@@ -878,6 +884,7 @@ export function attach(
   Object.defineProperty(editor, HOST, {
     value: (host: Host) => {
       ({ keybindings, shared, renderCursor, redraw } = host);
+      generation++;
     },
     configurable: true,
   });

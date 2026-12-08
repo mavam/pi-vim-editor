@@ -562,6 +562,30 @@ test("runs queued clipboard puts in order, and drops stale ones", async () => {
   expect(editor.getText()).toBe("a12bc");
 });
 
+test("drops a clipboard put that an earlier host started", async () => {
+  const { editor, keybindings, shared, notes, type } = setup();
+  editor.focused = true;
+  let answer = (_text: string) => {};
+  shared.clipboard.read = () =>
+    new Promise((resolve) => {
+      answer = (text) =>
+        resolve({ register: { text, linewise: false }, warning: "Old." });
+    });
+  // The read starts on an empty prompt, and then a reload hands the same
+  // editor to a new extension runtime.
+  type("\x1b", '"', "+", "p");
+  await Bun.sleep(0);
+  const later: string[] = [];
+  attach(editor, keybindings, {
+    ...shared,
+    notify: (message) => later.push(message),
+  });
+  answer("old");
+  await Bun.sleep(0);
+  expect(editor.getText()).toBe("");
+  expect([notes, later]).toEqual([[], []]);
+});
+
 // `.` cases checked against Neovim; `|` is the cursor in the initial text.
 const keyCodes: Record<string, string> = {
   "<Esc>": "\x1b",
