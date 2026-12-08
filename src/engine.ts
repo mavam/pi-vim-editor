@@ -281,15 +281,18 @@ function starSearch(
 /**
  * Vim's keyword for `*`: the word under the cursor, else the first word after
  * it on the line, else the first run of other non-blank characters at or
- * after it. Words are what `w` and `iw` see; a pasted block is neither.
+ * after it. Words are what `w` and `iw` see; a pasted block is neither. A
+ * cursor past the line's end, as a paste leaves it, is on the last character.
  */
 function keyword(buf: Buffer): { text: string; start: Pos } | undefined {
   const { cursor } = buf;
   const line = buf.lines[cursor.line];
   const spans = clusters(line, buf.pastes);
+  if (!spans.length) return undefined;
   const classes = spans.map((span) => classify(text(line, span)));
+  const here = Math.min(clusterIndex(spans, cursor.col), spans.length - 1);
   for (const wanted of [2, 1]) {
-    let start = clusterIndex(spans, cursor.col);
+    let start = here;
     while (start < spans.length && classes[start] !== wanted) start++;
     if (start === spans.length) continue;
     while (start > 0 && classes[start - 1] === wanted) start--;
