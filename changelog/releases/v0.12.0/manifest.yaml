@@ -1,0 +1,11 @@
+created: 2026-12-08
+title: Transcript folds and word search
+intro: >-
+  You can now fold Pi's transcript with `zo`, `zc`, `za`, `zR`, and `zM`, search for
+  the word under the cursor with `*` and `#`, reselect the last selection with `gv`,
+  and resume typing where you stopped with `gi`. This release also adds `ib`, `iB`,
+  and angle bracket text objects, and emptying the prompt no longer splits your undo
+  history.
+source:
+  mode: sync-stable-queue
+  previous_stable: v0.11.0
