@@ -143,8 +143,8 @@ export function attach(
   // what's on screen.
   let shown = false;
   let seen = "";
-  // The cursor in `seen`: where the selection ended if outside text ends
-  // Visual mode.
+  // The cursor as last seen on `seenText`: where the selection ended if
+  // outside text ends Visual mode.
   let seenCursor: Pos = { line: 0, col: 0 };
   // The text as the last undo or redo left it.
   let undone = "";
@@ -430,9 +430,11 @@ export function attach(
   const reconcile = (buf: Buffer) => {
     if (typing() || fingerprint(buf) === seen) return;
     if (state.query) cancelledQuery = true;
-    // `gv` gets the selection as it was last seen, before the change.
-    if (buf.lines.join("\n") !== seenText && isVisual(state.mode))
-      state = unselect(state, seenCursor);
+    const changed = buf.lines.join("\n") !== seenText;
+    // A click moves a selection's end. If text changes later, `gv` gets the
+    // selection as it was last seen, before the change.
+    if (!changed) seenCursor = buf.cursor;
+    if (changed && isVisual(state.mode)) state = unselect(state, seenCursor);
     else state = { ...state, keys: [], query: undefined };
   };
 
@@ -640,7 +642,7 @@ export function attach(
     // A pending Ex command takes Enter and Backspace instead of Pi.
     if (state.keys[0] === ":") {
       if (matchesKey(data, "enter")) {
-        const result = ex(state);
+        const result = ex(state, buf);
         state = result.state;
         run(result.effects);
         return settle();

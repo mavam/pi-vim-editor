@@ -156,8 +156,8 @@ function areaOf(state: State, cursor: Pos): Area | undefined {
 }
 
 /**
- * Leave Visual mode for NORMAL, remembering the selection for `gv`. `cursor`
- * is where the selection ended, even if something has moved it since.
+ * Go to NORMAL mode. From Visual mode, remember the selection for `gv`;
+ * `cursor` is where it ended, even if something has moved it since.
  */
 export function unselect(state: State, cursor: Pos): State {
   return {
@@ -1705,10 +1705,13 @@ function parse(keys: readonly string[]): Command | "pending" | "invalid" {
   return motion(n);
 }
 
-/** Run a pending Ex command (`:q`, `:q!`, `:qa`, `:qa!`) on Enter. */
-export function ex(state: State): Result {
+/**
+ * Run a pending Ex command (`:q`, `:q!`, `:qa`, `:qa!`) on Enter. It ends
+ * Visual mode like Esc.
+ */
+export function ex(state: State, buf: Buffer): Result {
   const command = state.keys.slice(1).join("");
-  const done: State = { ...memory(state), mode: "normal", keys: [] };
+  const done = unselect(state, buf.cursor);
   const quit = /^qa?(!?)$/.exec(command);
   if (quit)
     return { state: done, effects: [{ kind: "quit", force: quit[1] === "!" }] };

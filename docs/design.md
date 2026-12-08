@@ -479,9 +479,10 @@ are installed.
 - **`gv` and `gi`:** `State.area` is the last Visual selection (mode,
   anchor, cursor, block `$`), and `State.resume` the cursor as INSERT or
   REPLACE mode last ended, before Esc's step left. `press()` records the
-  area whenever a key ends Visual mode, `esc()` records both, and the
-  decorator, when outside text ends Visual mode, records the selection with
-  the cursor it last saw. `.` puts the area back after replaying, since
+  area whenever a key ends Visual mode, `esc()` records both, `ex()` the
+  area, and the decorator, when outside text ends Visual mode, records the
+  selection with the cursor it last saw, after its last key or a click it
+  noticed while reconciling. `.` puts the area back after replaying, since
   Vim's redo doesn't set it; replayed typing does move `resume`, as in Vim.
   Like search memory, both carry across modes and go with the state on
   submit and editor replacement. Edits don't adjust them; `gv` and `gi`

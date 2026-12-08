@@ -642,12 +642,31 @@ test("gv isn't a change, and repeating a Visual change keeps its area", () => {
   expect(editor.getText()).toBe("def ghi jkl");
 });
 
-test("gv selects what Visual mode showed when outside text ended it", () => {
+test("gv selects what Visual mode last showed when outside text ended it", () => {
   const { editor, type } = setup();
   type(..."foo bar", "\x1b", "0", "v", "e");
   editor.setText("hello world");
   type("g", "v", "d");
   expect(editor.getText()).toBe("lo world");
+  // Including where a click put the cursor.
+  editor.setText("abcde");
+  type("0", "v");
+  portFor(editor)?.setCursor({ line: 0, col: 3 });
+  editor.render(40);
+  editor.setText("ABCDE");
+  type("g", "v", "d");
+  expect(editor.getText()).toBe("E");
+});
+
+test("an Ex command ends Visual mode like Esc, for gv", () => {
+  const { editor, notes, type } = setup();
+  type(..."abcde", "\x1b", "0", "v", "l", ":", "q", "\r");
+  expect(status(editor)?.mode).toBe("normal");
+  expect(notes).toEqual([
+    "The prompt isn't empty. Use :q! or ZQ to quit anyway.",
+  ]);
+  type("g", "v", "d");
+  expect(editor.getText()).toBe("cde");
 });
 
 test.each([

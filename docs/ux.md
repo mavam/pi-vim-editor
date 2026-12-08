@@ -386,14 +386,15 @@ with counts. Keys that stay with Pi in NORMAL mode (§3) stay with Pi here too.
 
 `gv` in NORMAL mode selects the last selection again, in its mode (block
 `$` included) and with the cursor at the same end. It's remembered whenever
-Visual mode ends: by Esc, an operator, the mode key again, or text that
-changes from outside, which keeps the selection as it was shown. As in Vim,
-a `.` that repeats a Visual change doesn't replace it. Later edits don't
-move it: an end past the last line moves to that line, one past a line's
-last character onto that character, and one inside a character or pasted
-block to its start. Without a previous selection, `gv` does nothing. It
-isn't a change for `u`, `.`, or the register, and `gvd` or `gvy` work as
-usual. It's per editor and forgotten after submit.
+Visual mode ends: by Esc, an operator, the mode key again, an Ex command,
+or text that changes from outside, which keeps the selection as it was last
+shown, clicks included. As in Vim, a `.` that repeats a Visual change
+doesn't replace it. Later edits don't move it: an end past the last line
+moves to that line, one past a line's last character onto that character,
+and one inside a character or pasted block to its start. Without a previous
+selection, `gv` does nothing. It isn't a change for `u`, `.`, or the
+register, and `gvd` or `gvy` work as usual. It's per editor and forgotten
+after submit.
 
 Sentence objects take counts in Visual mode (`v2as`). Repeating `is` or `as`
 extends an existing selection in the cursor's direction. They switch linewise
