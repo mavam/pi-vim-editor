@@ -307,7 +307,8 @@ function keyword(buf: Buffer): { text: string; start: Pos } | undefined {
  * Literal matches must start/end at grapheme boundaries and avoid markers.
  * A whole-word search, like Vim's `\<word\>`, also needs a match that starts
  * with a word character not to follow one, and one that ends with a word
- * character not to precede one.
+ * character not to precede one. Ends that aren't word characters, as in
+ * `->`, need no boundary, since Vim adds `\<` and `\>` only at words.
  */
 function searchMotion(
   state: State,
@@ -319,9 +320,11 @@ function searchMotion(
   const boundaries = new Set<number>();
   const positions = new Map<number, Pos>();
   const opaque: Span[] = [];
-  // Offsets where a word character starts, and where one ends.
-  const wordStarts = new Set<number>();
-  const wordEnds = new Set<number>();
+  // For whole words: offsets where a word character starts, and where one
+  // ends. Plain search skips this, since queries and prompts can be large.
+  const words = search.word
+    ? { starts: new Set<number>(), ends: new Set<number>() }
+    : undefined;
   let offset = 0;
   let cursor = 0;
   buf.lines.forEach((line, row) => {
@@ -330,9 +333,9 @@ function searchMotion(
       boundaries.add(offset + span.start);
       boundaries.add(offset + span.end);
       positions.set(offset + span.start, { line: row, col: span.start });
-      if (classify(line.slice(span.start, span.end)) === 2) {
-        wordStarts.add(offset + span.start);
-        wordEnds.add(offset + span.end);
+      if (words && classify(line.slice(span.start, span.end)) === 2) {
+        words.starts.add(offset + span.start);
+        words.ends.add(offset + span.end);
       }
     }
     boundaries.add(offset);
@@ -343,12 +346,11 @@ function searchMotion(
       opaque.push({ start: offset + span.start, end: offset + span.end });
     offset += line.length + 1;
   });
-  const edges = clusters(search.text, new Set());
-  const isWord = (span?: Span) =>
-    span !== undefined &&
-    classify(search.text.slice(span.start, span.end)) === 2;
-  const head = search.word && isWord(edges[0]);
-  const tail = search.word && isWord(edges.at(-1));
+  // The buffer's clusters at a match's ends are the match's own.
+  const whole = (at: number, end: number) =>
+    !words ||
+    (!(words.starts.has(at) && words.ends.has(at)) &&
+      !(words.ends.has(end) && words.starts.has(end)));
   const matches: number[] = [];
   for (
     let at = text.indexOf(search.text);
@@ -360,8 +362,7 @@ function searchMotion(
       positions.has(at) &&
       boundaries.has(end) &&
       !opaque.some((span) => span.start < end && at < span.end) &&
-      !(head && wordEnds.has(at)) &&
-      !(tail && wordStarts.has(end))
+      whole(at, end)
     )
       matches.push(at);
   }
