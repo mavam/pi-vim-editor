@@ -1410,3 +1410,97 @@ test("leaves thinking blocks alone once their setting stops following the toggle
     "zR and zM now leave thinking blocks alone: Pi's hideThinkingBlock setting doesn't follow Ctrl-T here, as when a project setting pins it.",
   ]);
 });
+
+/** An editor that also gets key releases, which it may opt into in Pi. */
+class Releasing extends CustomEditor {
+  wantsKeyRelease = true;
+  /** What the editor got, after Vim. */
+  inputs: string[] = [];
+  override handleInput(data: string) {
+    this.inputs.push(data);
+    super.handleInput(data);
+  }
+}
+
+/**
+ * The Kitty release event of a key, by codepoint and CSI-u modifier value.
+ * Under Pi, only keys that don't type text have them.
+ */
+const up = (codepoint: number, modifier = 1) =>
+  `\x1b[${codepoint};${modifier}:3u`;
+const ESC_UP = up(27);
+
+test("a key's release goes where its press would, and never acts as a Vim key", () => {
+  const { editor, type, notes } = setup("bottom-right", Releasing);
+  let interrupts = 0;
+  const actions: string[] = [];
+  editor.onEscape = () => interrupts++;
+  editor.onAction("app.tools.expand", () => actions.push("tools"));
+  editor.onAction("app.thinking.toggle", () => actions.push("thinking"));
+  editor.setText("foo bar");
+  // Releasing the Esc that left INSERT mode doesn't interrupt.
+  type("\x1b", ESC_UP);
+  expect(interrupts).toBe(0);
+  // Ctrl-R redoes once, and Ctrl-V stays in Visual block mode.
+  type("x", "x", "u", "u", "\x12", up(114, 5));
+  expect(editor.getText()).toBe("foo ba");
+  type("\x16", up(118, 5));
+  expect(status(editor)?.mode).toBe("visual-block");
+  type("\x1b", ESC_UP);
+  // An open search query consumes Ctrl-K, Ctrl-O, and Ctrl-T, releases too,
+  // so the prompt, the query, and the folds stay.
+  editor.setText("draft");
+  type("0", "/", "q");
+  type("\x0b", up(107, 5), "\x0f", up(111, 5), "\x14", up(116, 5));
+  expect([editor.getText(), status(editor)?.label, actions]).toEqual([
+    "draft",
+    "/q",
+    [],
+  ]);
+  type("\x1b", ESC_UP);
+  // When something else moves the cursor, the next key only acknowledges
+  // the cancelled search, and its release doesn't reach Pi either. The key
+  // after it works again.
+  type("$", "/", "q");
+  portFor(editor)?.setCursor({ line: 0, col: 0 });
+  type("\x0b", up(107, 5));
+  expect([editor.getText(), notes]).toEqual([
+    "draft",
+    ["The prompt changed; search cancelled."],
+  ]);
+  type("x");
+  expect(editor.getText()).toBe("raft");
+  // NORMAL mode swallows Ctrl-], so its release doesn't arm Pi's jump.
+  editor.setText("abc");
+  type("0", "\x1d", up(93, 5), "i", "j");
+  expect(editor.getText()).toBe("jabc");
+  // In INSERT mode, the editor got Ctrl-U, so it gets its release too.
+  editor.inputs.length = 0;
+  type("\x15", up(117, 5), ESC_UP);
+  expect(editor.inputs).toEqual(["\x15", up(117, 5)]);
+  expect(interrupts).toBe(0);
+});
+
+test("a printable jump binding stays swallowed in NORMAL and Visual mode", () => {
+  const { editor, keybindings, type } = setup();
+  keybindings.setUserBindings({ "tui.editor.jumpForward": "x" });
+  editor.setText("abc");
+  type("\x1b", "0", "x");
+  expect(editor.getText()).toBe("abc");
+  type("v", "l", "x");
+  expect([editor.getText(), status(editor)?.mode]).toEqual(["abc", "visual"]);
+});
+
+test("a paste chunk that looks like a key release still ends the paste", () => {
+  const { editor, type } = setup("bottom-right", Releasing);
+  editor.setText("foo");
+  // Pi only skips data with a paste start, so this chunk matches a release
+  // of End (`:3F`).
+  type("\x1b", "/", "\x1b[200~ab", ":3F\x1b[201~");
+  expect(status(editor)?.label).toBe("/ab:3F");
+  type("\x1b");
+  expect(status(editor)?.mode).toBe("normal");
+  expect(status(editor)?.pending).toBe("");
+  type("0", "i", "\x1b[200~ab", ":3F\x1b[201~");
+  expect(editor.getText()).toBe("ab:3Ffoo");
+});

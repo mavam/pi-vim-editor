@@ -216,6 +216,23 @@ and the memory. Keys decide, not `onSubmit`, which the host replaces (§3.1),
 so a completion provider or extension shortcut that empties the prompt on a
 submit key still looks like a submit.
 
+**Key releases.** An editor that sets `wantsKeyRelease` also gets Kitty
+release events, and `matchesKey` matches them like presses. Pi requests
+Kitty flags 7, without "report all keys as escape codes", so keys that type
+text, and Enter, Tab, and Backspace, have no release events; only Esc,
+Ctrl and Alt combinations, arrows, and function keys do. A release goes
+where its press would go in the current state, which one side-effect-free
+`route()` decides for both: the editor gets it unchanged if the press would
+reach the editor, and Vim drops it otherwise. So Esc releases are always
+dropped (Esc never reaches Pi as typed, and a release would match
+`app.interrupt`), as are releases during an open or just-cancelled search,
+of `Ctrl-]` outside INSERT and REPLACE, and of Vim's Ctrl keys there. The
+key that acknowledges a cancelled search ends it, so the decorator also
+remembers that key (`parseKey`) until the next press and drops its
+release. A release never reaches the engine or cancels a pending command. Repeats stay
+presses. Pi's `isKeyRelease()` only exempts data with a paste start, so an
+in-progress paste's later chunks go to the paste before this check.
+
 Bracketed paste arrives as one rewrapped chunk from `ProcessTerminal`
 (`terminal.ts:259–263`). In NORMAL it passes through and inserts at the
 cursor. No buffering of split pastes in v0.1.

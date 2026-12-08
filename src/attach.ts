@@ -8,6 +8,7 @@ import {
   isKeyRelease,
   type KeybindingsManager,
   matchesKey,
+  parseKey,
   visibleWidth,
 } from "@earendil-works/pi-tui";
 import type { Clipboard } from "./clipboard.js";
@@ -157,6 +158,9 @@ export function attach(
   // Buffer query pastes separately; even a cancelled query drains its paste.
   let queryPaste: string | undefined;
   let cancelledQuery = false;
+  // The key whose press acknowledged a cancelled query, until the next
+  // press: its release must not reach Pi either.
+  let acknowledged: string | undefined;
   // A change for `.`: its keys without their count, and what the keys
   // alone don't say: the size of a Visual selection it acted on, what it did
   // in INSERT mode, or its keys in REPLACE mode.
@@ -602,7 +606,83 @@ export function attach(
     }
   };
 
+  // Whether Vim or the editor gets the key `data` in the current state,
+  // without acting on it. `handle` gives the editor what this routes there,
+  // so it's the one place that decides which keys Vim takes.
+  const route = (data: string): "vim" | "editor" => {
+    // An open or just-cancelled search owns every key, and Esc is always
+    // Vim's, even when it reaches Pi as an interrupt.
+    if (state.query || cancelledQuery || isEscape(data)) return "vim";
+    if (state.mode === "insert") return "editor";
+    const text = printable(data) !== undefined;
+    if (state.mode === "replace")
+      return text || matchesKey(data, "backspace") ? "vim" : "editor";
+    const ex =
+      state.keys[0] === ":" &&
+      (matchesKey(data, "enter") || matchesKey(data, "backspace"));
+    return text || ex || ctrl(data) || jump(data) ? "vim" : "editor";
+  };
+
+  // The engine key of a Ctrl key Vim takes in NORMAL or Visual mode:
+  // Ctrl-D, Ctrl-U, Ctrl-F, and Ctrl-B scroll unless an open autocomplete
+  // list pages with them, Ctrl-V starts Visual block mode, and Ctrl-R redoes
+  // in NORMAL mode.
+  const ctrl = (data: string): string | undefined => {
+    const scroll = SCROLL_KEYS.find(([name]) => matchesKey(data, name))?.[1];
+    if (scroll)
+      return port.autocompleteOpen() &&
+        LIST_ACTIONS.some((action) => keybindings.matches(data, action))
+        ? undefined
+        : scroll;
+    if (matchesKey(data, "ctrl+v")) return CTRL_V;
+    if (matchesKey(data, "ctrl+r") && state.mode === "normal") return CTRL_R;
+    return undefined;
+  };
+
+  // Pi's jump to a character (`Ctrl-]`) would catch the key after it.
+  const jump = (data: string) =>
+    keybindings.matches(data, "tui.editor.jumpForward") ||
+    keybindings.matches(data, "tui.editor.jumpBackward");
+
+  // Give the editor a key Vim doesn't take, keeping Vim's bookkeeping.
+  const give = (data: string, buf: Buffer) => {
+    if (state.mode === "insert") {
+      rebase(buf);
+      forward(data, buf);
+      if (open) rebase(port.read());
+      return;
+    }
+    if (state.mode === "replace") {
+      // If the key moves the cursor or edits, Backspace and `.` start over
+      // from there, as after arrow keys in Vim.
+      if (fingerprint(buf) !== replaceSeen) restart();
+      forward(data, buf);
+      if (
+        state.mode === "replace" &&
+        fingerprint(port.read()) !== fingerprint(buf)
+      )
+        restart();
+      return;
+    }
+    state = { ...state, keys: [] };
+    forward(data, buf);
+    reconcile(port.read());
+    settle();
+  };
+
   target.handleInput = (data: string) => {
+    // Editors that set `wantsKeyRelease` get key releases too, which match
+    // like presses. A release goes where its press would go now, so Vim
+    // drops the releases of its keys, and the editor gets the others
+    // unchanged; a release never runs or cancels a Vim command. The later
+    // chunks of a paste go to the paste, since they can look like releases.
+    if (!pasting && queryPaste === undefined && isKeyRelease(data)) {
+      if (acknowledged !== undefined && parseKey(data) === acknowledged)
+        acknowledged = undefined;
+      else if (route(data) === "editor") forward(data, port.read());
+      return;
+    }
+    acknowledged = undefined;
     const before = snapshot();
     // A click or another extension changed things: pending puts are stale.
     if (before !== settled) changes++;
@@ -633,10 +713,24 @@ export function attach(
       // the Enter that would have confirmed this query must still be eaten.
       return settle();
     }
+    if (pasting || data.includes(PASTE_START)) {
+      pasting =
+        data.lastIndexOf(PASTE_START) > data.lastIndexOf(PASTE_END) ||
+        (pasting && !data.includes(PASTE_END));
+      // A click before the paste still starts the INSERT change over.
+      if (state.mode === "insert") rebase(port.read());
+      passthrough(data);
+      port.clearRedo();
+      if (state.mode === "replace") restart();
+      if (state.mode === "insert" && open) open.at = port.read();
+      return;
+    }
+    if (route(data) === "editor") return give(data, buf);
     // Even after a render cancelled the query, its next Enter/Esc/text must
     // not submit, interrupt, or turn into an unrelated Normal command.
     if (cancelledQuery) {
       cancelledQuery = false;
+      acknowledged = parseKey(data);
       shared.notify("The prompt changed; search cancelled.", "info");
       return settle();
     }
@@ -660,18 +754,6 @@ export function attach(
       }
       return settle();
     }
-    if (pasting || data.includes(PASTE_START)) {
-      pasting =
-        data.lastIndexOf(PASTE_START) > data.lastIndexOf(PASTE_END) ||
-        (pasting && !data.includes(PASTE_END));
-      // A click before the paste still starts the INSERT change over.
-      if (state.mode === "insert") rebase(port.read());
-      passthrough(data);
-      port.clearRedo();
-      if (state.mode === "replace") restart();
-      if (state.mode === "insert" && open) open.at = port.read();
-      return;
-    }
     if (isEscape(data)) {
       // Pi's character jump would otherwise catch the next key we pass on.
       port.cancelJump();
@@ -684,77 +766,36 @@ export function attach(
       state = result.state;
       return settle();
     }
-    if (state.mode === "insert") {
-      rebase(buf);
-      forward(data, buf);
-      if (open) rebase(port.read());
-      return;
-    }
+    const text = printable(data);
     if (state.mode === "replace") {
       // A click or another extension changed things since our last key.
       if (fingerprint(buf) !== replaceSeen) restart();
-      if (matchesKey(data, "backspace")) return backspace();
-      const text = printable(data);
-      if (text === undefined) {
-        // Other keys go to Pi. If they move the cursor or edit, Backspace and
-        // `.` start over from here, as after arrow keys in Vim.
-        forward(data, buf);
-        if (state.mode !== "replace") return;
-        if (fingerprint(port.read()) !== fingerprint(buf)) restart();
-        return;
-      }
+      if (text === undefined) return backspace();
       for (const { segment } of segmenter.segment(text)) overtypeKey(segment);
       return;
     }
     // A pending Ex command takes Enter and Backspace instead of Pi.
-    if (state.keys[0] === ":") {
-      if (matchesKey(data, "enter")) {
+    const enter = matchesKey(data, "enter");
+    if (state.keys[0] === ":" && (enter || matchesKey(data, "backspace"))) {
+      if (enter) {
         const result = ex(state, buf);
         state = result.state;
         run(result.effects);
-        return settle();
-      }
-      if (matchesKey(data, "backspace")) {
+      } else {
         const keys = state.keys.slice(0, -1);
         state = { ...state, keys: keys.length > 1 ? keys : [] };
-        return settle();
       }
-    }
-    // Ctrl-D, Ctrl-U, Ctrl-F, and Ctrl-B scroll the transcript instead of
-    // editing, unless an open autocomplete list pages with them. Scrolling
-    // leaves the prompt and its cursor alone.
-    const scroll = SCROLL_KEYS.find(([name]) => matchesKey(data, name))?.[1];
-    const listKey = () =>
-      port.autocompleteOpen() &&
-      LIST_ACTIONS.some((action) => keybindings.matches(data, action));
-    if (scroll && !listKey()) {
-      // An editor that wants key releases gets them here too; only presses
-      // scroll, and the release of a key that cancelled a count doesn't.
-      if (!isKeyRelease(data)) perform(scroll);
-      return settle(false);
-    }
-    // Ctrl-V starts Visual block mode instead of pasting an image.
-    if (matchesKey(data, "ctrl+v")) {
-      perform(CTRL_V);
       return settle();
     }
-    // Ctrl-R redoes in NORMAL mode.
-    if (matchesKey(data, "ctrl+r") && state.mode === "normal") {
-      perform(CTRL_R);
-      return settle();
+    const key = ctrl(data);
+    // Scrolling leaves the prompt and its cursor alone.
+    if (key) {
+      perform(key);
+      return settle(key === CTRL_V || key === CTRL_R);
     }
-    if (
-      keybindings.matches(data, "tui.editor.jumpForward") ||
-      keybindings.matches(data, "tui.editor.jumpBackward")
-    )
-      return;
-    const text = printable(data);
-    if (text === undefined) {
-      state = { ...state, keys: [] };
-      forward(data, buf);
-      reconcile(port.read());
-      return settle();
-    }
+    // Pi's jump to a character would catch the next key, so its keys are
+    // swallowed, even if they're printable.
+    if (jump(data) || text === undefined) return;
     let clamped = false;
     for (const { segment } of segmenter.segment(text)) {
       // Folds leave the prompt alone, even a cursor a click left past the
