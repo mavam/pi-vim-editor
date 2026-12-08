@@ -113,8 +113,25 @@ const LIST_ACTIONS = ["tui.select.pageUp", "tui.select.pageDown"] as const;
 /** Pi's actions that submit the prompt and clear it. */
 const SUBMIT_ACTIONS = ["tui.input.submit", "app.message.followUp"] as const;
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+/**
+ * Where a decorated editor keeps the function that points it at a new host.
+ * A global symbol, since a reload may load a fresh copy of this module.
+ */
+const HOST = Symbol.for("pi-vim-editor.host");
+/** What an extension runtime provides to the editors it decorates. */
+type Host = {
+  keybindings: KeybindingsManager;
+  shared: Shared;
+  renderCursor?: (mode: Mode, lines: readonly string[]) => void;
+  redraw: () => void;
+};
 
-/** Decorate `editor` in place. Returns false if it isn't supported. */
+/**
+ * Decorate `editor` in place. Returns false if it isn't supported. An
+ * editor that's already decorated, as when an inner factory returns the
+ * same instance after a reload, keeps its wrappers and Vim state and only
+ * switches to the new host.
+ */
 export function attach(
   editor: object,
   keybindings: KeybindingsManager,
@@ -123,6 +140,11 @@ export function attach(
   /** Ask Pi to render, for changes that arrive outside input. */
   redraw: () => void = () => {},
 ): boolean {
+  const rebind = (editor as Record<symbol, unknown>)[HOST];
+  if (typeof rebind === "function") {
+    rebind({ keybindings, shared, renderCursor, redraw } satisfies Host);
+    return true;
+  }
   if (VIM_EDITOR in editor) return true;
   const target = editor as Decoratable;
   const port = portFor(editor);
@@ -852,6 +874,13 @@ export function attach(
     return line;
   };
   publish(editor, () => statusOf(current()));
+  // Every closure above reads these bindings, so they all follow the host.
+  Object.defineProperty(editor, HOST, {
+    value: (host: Host) => {
+      ({ keybindings, shared, renderCursor, redraw } = host);
+    },
+    configurable: true,
+  });
   return true;
 }
 

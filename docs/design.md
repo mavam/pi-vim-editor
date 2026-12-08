@@ -96,8 +96,12 @@ Four members on the **instance**, each delegating to the value it replaced
 | `render(width)` | Applies opt-in cursor shapes (§7), then reverse-videos the selection in Visual mode (§6.1). Otherwise returns the original rows unchanged. |
 
 The read-only status capability (§7.1) is stored under
-`Symbol.for("pi-vim-editor")`; a second `attach()` on the same instance is a
-no-op. There's no `detach()`: removing
+`Symbol.for("pi-vim-editor")`. A second `attach()` on the same instance,
+as when an inner factory returns a cached editor after a reload, patches
+nothing and keeps the Vim state. It only points the editor at the new
+extension runtime's `Shared`, keybindings, cursor, and render callbacks,
+through a function under `Symbol.for("pi-vim-editor.host")`, since the old
+runtime's API throws once it's stale. There's no `detach()`: removing
 patched members could remove a later wrapper. Opt-in cursor shapes also
 decorate `focused` and the terminal, with their own cleanup (§7).
 

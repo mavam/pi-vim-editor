@@ -269,3 +269,71 @@ test.each([false, true])(
     expect(host.terminal.stop).toBe(originalStop);
   },
 );
+
+/**
+ * One extension runtime whose editor factory wraps `previous`. Like Pi's,
+ * its API throws once the runtime is invalidated, as after a reload. `pi`
+ * is Pi's thinking-block state, which outlives runtimes.
+ */
+function lifetime(previous: Factory, pi: { hideThinkingBlock: boolean }) {
+  const log: string[] = [];
+  let active = true;
+  const live = <T>(value: () => T): T => {
+    if (!active) throw new Error("This extension ctx is stale");
+    return value();
+  };
+  let factory: Factory | undefined;
+  let handler: ((event: unknown, ctx: unknown) => void) | undefined;
+  extension({
+    getSettings: () => live(() => ({ ...pi })),
+    on: (event: string, h: typeof handler) => {
+      if (event === "session_start") handler = h;
+    },
+  } as never);
+  handler?.(
+    {},
+    {
+      mode: "tui",
+      ui: {
+        notify: (message: string) => live(() => log.push(message)),
+        theme: { fg: (_color: string, text: string) => text },
+        getEditorComponent: () => previous,
+        setEditorComponent: (value: Factory) => {
+          factory = value;
+        },
+        getToolsExpanded: () => live(() => true),
+        setToolsExpanded: (value: boolean) =>
+          live(() => log.push(`tools ${value}`)),
+      },
+    },
+  );
+  return {
+    factory: factory as Factory,
+    log,
+    invalidate: () => {
+      active = false;
+    },
+  };
+}
+
+test("an editor kept across extension runtimes uses the current one", () => {
+  const inner = new CustomEditor(tui as never, theme as never, keybindings());
+  const pi = { hideThinkingBlock: false };
+  inner.onAction("app.thinking.toggle", () => {
+    pi.hideThinkingBlock = !pi.hideThinkingBlock;
+  });
+  const first = lifetime(() => inner, pi);
+  const editor = create(first.factory);
+  editor.setText("foo");
+  editor.handleInput("\x1b");
+  first.invalidate();
+  const second = lifetime(() => inner, pi);
+  expect(create(second.factory)).toBe(editor);
+  for (const key of ["z", "M", ":", "x", "\r"]) editor.handleInput(key);
+  expect(second.log).toEqual(["tools false", "Not supported: :x"]);
+  expect(pi.hideThinkingBlock).toBe(true);
+  expect(first.log).toEqual([]);
+  // The editor stays in NORMAL mode, and `x` deletes once.
+  editor.handleInput("x");
+  expect(editor.getText()).toBe("fo");
+});
