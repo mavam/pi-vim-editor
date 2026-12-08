@@ -4,7 +4,7 @@
  */
 
 import {
-  decodeKittyPrintable,
+  decodePrintableKey,
   isKeyRelease,
   type KeybindingsManager,
   matchesKey,
@@ -749,26 +749,15 @@ function native(
   );
 }
 
-// biome-ignore lint/suspicious/noControlCharactersInRegex: modifyOtherKeys
-const MODIFY_OTHER_KEYS = /^\x1b\[27;(\d+);(\d+)~$/;
-
 function isEscape(data: string): boolean {
   return matchesKey(data, "escape") || matchesKey(data, "ctrl+[");
 }
 
 /** Printable text in `data`, or undefined for control and modified keys. */
 function printable(data: string): string | undefined {
-  const kitty = decodeKittyPrintable(data);
-  if (kitty !== undefined) return kitty;
-  // xterm modifyOtherKeys; pi-tui's decodePrintableKey isn't exported yet.
-  const match = data.match(MODIFY_OTHER_KEYS);
-  if (match) {
-    const modifier = (Number(match[1]) - 1) & ~(64 | 128); // ignore locks
-    const code = Number(match[2]);
-    return modifier & ~1 || code < 32 || code > 0x10ffff
-      ? undefined
-      : String.fromCodePoint(code);
-  }
+  // Kitty CSI-u and xterm modifyOtherKeys sequences of printable keys.
+  const key = decodePrintableKey(data);
+  if (key !== undefined) return key;
   for (const char of data) {
     const code = char.codePointAt(0) ?? 0;
     if (code < 32 || code === 127) return undefined;

@@ -74,7 +74,7 @@ is an exact contract, not "free inheritance":
 
 | Host step | Effect on us |
 | --- | --- |
-| Saves `getText()` of the old editor, calls `setText()` on the new one | Cursor, undo, history, and paste registry of the old editor are **lost**. Paste markers become literal text. This hits every editor extension; it's harmless at `session_start` with an empty prompt. Upstream ask #2. |
+| Saves `getExpandedText()` of the old editor (else `getText()`), calls `setText()` on the new one | Cursor, undo, history, and paste registry of the old editor are **lost**. Pasted blocks survive only as their expanded content. This hits every editor extension; it's harmless at `session_start` with an empty prompt. Upstream ask #2. |
 | **Replaces** `onSubmit`/`onChange` with the default editor's | Never wrap these; neither can an inner factory. |
 | Copies border color, padding, autocomplete, and `actionHandlers` when present | Fine; we don't touch them. |
 | Injects the working indicator only if `embedWorkingStatus === true` | True for Pi's default. Another extension's editor keeps its own choice; we don't force it. |
@@ -177,10 +177,9 @@ stale Enter from submitting. Query text is escaped before the border or status
 capability sees it. No host API or additional editor is needed.
 
 **1. Decode.** Use `pi-tui`'s exported `matchesKey` and
-`decodeKittyPrintable`, plus a few lines decoding xterm `modifyOtherKeys`
-(mirroring the unexported `decodePrintableKey`, upstream ask #3), so Kitty
-CSI-u and `modifyOtherKeys` printable keys, shifted letters, and `Ctrl-[` are
-recognized. Esc means `escape` **or** `ctrl+[` in any encoding.
+`decodePrintableKey`, so Kitty CSI-u and `modifyOtherKeys` printable keys,
+shifted letters, and `Ctrl-[` are recognized the way Pi's editor recognizes
+them. Esc means `escape` **or** `ctrl+[` in any encoding.
 
 **INSERT**
 
@@ -382,8 +381,7 @@ Drafts in [`upstream.md`](upstream.md):
    private access in `port.ts`.
 2. Carry editor state (cursor, paste registry, undo) across
    `setEditorComponent()`, or hand the new factory the previous instance.
-3. Export `decodePrintableKey()` from `pi-tui` (`keys.ts:1453`, not exported
-   today).
+3. Done: `pi-tui` exports `decodePrintableKey()`.
 4. Let editor decorators highlight buffer ranges (e.g.
    `Editor.setHighlights(ranges)`), or expose the row layout of the last render.
 5. Export `readClipboardText()` from `pi-coding-agent`, for `"+p` (§8).

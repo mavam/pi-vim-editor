@@ -45,25 +45,25 @@ typing coalescing splits it.
 **What do you want to change?**
 
 When `setEditorComponent()` installs a new editor, Pi only transfers
-`getText()` through `setText()` (`interactive-mode.ts`, `setCustomEditorComponent`).
-Cursor, undo history, and the paste registry are lost, so existing
-`[paste #N]` markers turn into literal text.
+`getExpandedText()` (or `getText()`) through `setText()`
+(`interactive-mode.ts`, `setCustomEditorComponent`). Cursor, undo history,
+and the paste registry are lost, so pasted blocks turn into their full
+content in the prompt.
 
-Options:
-
-- Transfer the paste registry and cursor when both editors are `Editor`
-  instances, or
-- Transfer `getExpandedText()` instead of `getText()` as a minimal fix.
+Transfer the paste registry, cursor, and undo history when both editors are
+`Editor` instances, or hand the factory the previous instance.
 
 **Why?**
 
 Any extension that installs an editor while the prompt has content (e.g.
-toggling a mode, or a factory change after `/reload`) silently corrupts pasted
-content.
+toggling a mode, or a factory change after `/reload`) expands pasted blocks
+and drops the cursor and undo history.
 
 ## 3. Export `decodePrintableKey` from `pi-tui`
 
-**What do you want to change?**
+Done: `pi-tui` exports it, and pi-vim-editor uses it.
+
+**What did we ask for?**
 
 Export `decodePrintableKey()` (`packages/tui/src/keys.ts`) from the package
 entry point, next to the already exported `decodeKittyPrintable()`.
