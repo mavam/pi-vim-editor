@@ -106,6 +106,8 @@ test.each([
   ["|[paste #1] foo foo", ["*"], "[paste #1] foo |foo"],
   ["|foo [paste #1]foo", ["*"], "foo [paste #1]|foo"],
   ["|lines [paste #1 +3 lines]", ["*"], "|lines [paste #1 +3 lines]"],
+  // A Prepend character (U+0D4E) doesn't merge into a paste marker.
+  ["foo \u0d4e[paste #1]fo|o", ["*"], "|foo \u0d4e[paste #1]foo"],
   // `n` and `N` repeat with the whole-word flag and direction.
   ["|foo xfoo foo foo", ["*", "n"], "foo xfoo foo |foo"],
   ["|foo xfoo foo foo", ["*", "N"], "|foo xfoo foo foo"],

@@ -122,6 +122,8 @@ test.each([
   ["a,b|c", "F,", "a|,bc"],
   ["a,b|c", "T,", "a,|bc"],
   [`|${paste} x`, "w", `${paste} |x`],
+  // A Prepend character (U+0D4E) doesn't merge into a paste marker.
+  [`|\u0d4e${paste} x`, "l", `\u0d4e|${paste} x`],
   // Sentences, checked against Vim
   ["|One. Two! Three?", ")", "One. |Two! Three?"],
   ["One. Two! |Three?", "(", "One. |Two! Three?"],
