@@ -226,28 +226,31 @@ The full spec, including where it differs from Vim, is in
 ## 🆚 Comparison
 
 How pi-vim-editor compares with other Vim extensions for Pi, based on their
-documented features. This table describes current `main`; the published npm
-release may not yet include its latest features.
+documented features as of 2026-12-08. This table describes current `main`; the
+published npm release may not yet include its latest features.
 
-| | **pi‑vim‑editor** | [pi‑vim](https://www.npmjs.com/package/pi-vim) | [pi‑command‑deck](https://www.npmjs.com/package/@ian-pascoe/pi-command-deck) | [pi‑vim‑keys](https://www.npmjs.com/package/@0xkahi/pi-vim-keys) | [pixit](https://www.npmjs.com/package/@sentomk/pixit) | [pi‑vimmode](https://www.npmjs.com/package/pi-vimmode) |
-| --- | --- | --- | --- | --- | --- | --- |
-| Editor integration | Wraps the installed editor | Replaces it | Replaces it | Replaces it | Replaces it | Replaces it |
-| Visual modes | `v` `V` `Ctrl-V` | `v` `V` | `v` `V` | `v` `V` | ❌ | `v` `V`; block configurable |
-| Operators | `d` `c` `y` `gu` `gU` | `d` `c` `y` | `d` `c` `y` `gu` `gU` `g~` | limited | `d` `c` `y` | `d` `c` `y` `gu` `gU` `g~` |
-| Text objects | word, sentence, paragraph, quotes, brackets | word, quotes, brackets | word, paragraph | ❌ | word | word, quotes, brackets, paragraphs, Markdown, tags, error blocks |
-| Paragraph motions | Navigation and operators | Navigation only | Navigation and operators | not documented | not documented | Navigation and operators |
-| Prose reflow | `gq` / `gw` operators | not documented | not documented | not documented | not documented | `:reflow`; `gq` line action |
-| Counts | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
-| `.` repeat | ✅ | ✅ | ✅ | ❌ | ❌ | ⚠️ limited |
-| Redo | `Ctrl-R` | `Ctrl-R` | `Ctrl-R` | `U` | `Ctrl-R` | `Ctrl-R` |
-| Replace mode `R` | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ |
-| Search `/` `?` `n` | Literal, case-sensitive; also `N` | ❌ | ✅ | ❌ | ❌ | ✅ |
-| Macros, named registers | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
-| System clipboard | both ways | both ways | yanks | ❌ | ❌ | both ways |
-| Ex commands | `:q` | Pi commands | Pi commands | ❌ | ❌ | Pi commands, editing |
-| Cursor shape per mode | ✅ opt-in¹ | ✅ | ✅ | ✅ | ❌ | ✅ |
+| | **pi‑vim‑editor** | [pi‑vim](https://www.npmjs.com/package/pi-vim) | [pi‑command‑deck](https://www.npmjs.com/package/@ian-pascoe/pi-command-deck) | [pi‑vim‑keys](https://www.npmjs.com/package/@0xkahi/pi-vim-keys) | [pixit](https://www.npmjs.com/package/@sentomk/pixit) | [pi‑vimmode](https://www.npmjs.com/package/pi-vimmode) | [pi‑vimify](https://www.npmjs.com/package/pi-vimify) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Editor integration | Wraps the installed editor | Replaces it | Replaces it | Replaces it | Replaces it | Replaces it | Wraps the installed editor |
+| Visual modes | `v` `V` `Ctrl-V` | `v` `V` | `v` `V` | `v` `V` | ❌ | `v` `V`; block configurable | `v` `V` `Ctrl-V` |
+| Operators | `d` `c` `y` `gu` `gU` | `d` `c` `y` | `d` `c` `y` `gu` `gU` `g~` | limited | `d` `c` `y` | `d` `c` `y` `gu` `gU` `g~` | `d` `c` `y` `gu` `gU` `>` `<` |
+| Text objects | word, sentence, paragraph, quotes, brackets | word, quotes, brackets | word, paragraph | ❌ | word | word, quotes, brackets, paragraphs, Markdown, tags, error blocks | word, sentence, paragraph, quotes, brackets, tags, chat blocks |
+| Paragraph motions | Navigation and operators | Navigation only | Navigation and operators | not documented | not documented | Navigation and operators | Navigation and operators |
+| Prose reflow | `gq` / `gw` operators | not documented | not documented | not documented | not documented | `:reflow`; `gq` line action | `gq` / `gw` operators |
+| Counts | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ |
+| `.` repeat | ✅ | ✅ | ✅ | ❌ | ❌ | ⚠️ limited | ✅ |
+| Redo | `Ctrl-R` | `Ctrl-R` | `Ctrl-R` | `U` | `Ctrl-R` | `Ctrl-R` | `Ctrl-R` |
+| Replace mode `R` | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | ✅ |
+| Search `/` `?` `n` | ✅ literal | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ smart-case |
+| Scrolling `Ctrl-D` | Transcript² | Prompt | ❌ | Transcript², opt-in | ❌ | Prompt | Prompt, transcript |
+| Macros, named registers | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
+| System clipboard | both ways | both ways | yanks | ❌ | ❌ | both ways | both ways |
+| Ex commands | `:q` | Pi commands | Pi commands | ❌ | ❌ | Pi commands, editing | ❌ |
+| Cursor shape per mode | ✅ opt-in¹ | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ |
 
 ¹ Requires Pi's hardware cursor and a terminal that supports cursor shapes.
+
+² Requires Pi's fullscreen mode, the default.
 
 ## ⚙️ Configuration
 
