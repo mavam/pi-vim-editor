@@ -135,7 +135,7 @@ markers. Matches respect grapheme boundaries.
 
 Use `n` to repeat in the accepted direction and `N` in reverse; `N` doesn't
 change the direction of later `n`. Counts work (`2/text`, `3n`). Search wraps
-with a notice. Enter on an empty query reuses the last accepted text in the
+with a notice. Enter on an empty query repeats the last accepted search in the
 chosen `/` or `?` direction. No match leaves the cursor in place with a notice.
 
 | Key | Action |
@@ -145,7 +145,8 @@ chosen `/` or `?` direction. No match leaves the cursor in place with a notice.
 
 Without a word under the cursor, `*` and `#` use the next one on the line.
 They take counts, match case-sensitively, and set the search `n` and `N`
-repeat.
+repeat. A new `/` or `?` query drops whole-word matching; an empty one keeps
+it.
 
 The border shows a `/` or `?` query unless `indicator` is `none`. Backspace
 deletes its last grapheme; Esc or `Ctrl-[` cancels without moving. Enter

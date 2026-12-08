@@ -228,8 +228,8 @@ actual line break to search across prompt lines.
   wrapping. Overlapping matches count separately.
 - `n` repeats in the last accepted direction; `N` reverses it for that move
   only. Counts choose the nth match (`2/text`, `3?text`, `4n`, `2N`) and can wrap
-  more than once. Empty queries reuse the last accepted text, with `/` or `?`
-  choosing the direction. An empty first query or repeat without a previous
+  more than once. Empty queries repeat the last accepted search, with `/` or
+  `?` choosing the direction. An empty first query or repeat without a previous
   search only reports that there is no previous search.
 - Enter accepts a query even if it has no match. A miss leaves the cursor
   unchanged and reports it. Esc discards the draft, keeping the previous
@@ -250,16 +250,20 @@ it inside other words.
 - The word is the one under the cursor, or else the first one after it on
   the line. Words are what `w` and `iw` see: letters, digits, `_`, and CJK
   characters. Without a word there, it's the first run of other non-blank
-  characters at or after the cursor, such as `->`, which then matches
-  anywhere, as in Vim. Without either, a notice says so. A pasted block is
-  never the word, nor a word character next to a match.
+  characters at or after the cursor, such as `->`. Without either, a notice
+  says so. A pasted block is never the word, nor a word character next to a
+  match.
+- As in Vim, whole-word matching applies only to words: `*` on `->` also
+  matches inside `foo->bar`, like `g*`.
 - Search starts at the word's start, so `*` goes to the next occurrence and
   `#` to the previous one, wrapping around the prompt with the usual notice;
   a sole occurrence returns to its start. Counts choose the nth match (`3*`,
   `2g#`). Matching is literal and case-sensitive, like `/`.
 - `n` and `N` repeat it like a `/` or `?` search, so after `#`, `n` goes
-  backward. After `*` and `#`, they keep matching whole words. A new `/` or
-  `?` query drops that; an empty one repeats it with the last search.
+  backward. After `*` and `#`, they keep matching whole words. A new
+  non-empty `/` or `?` query clears whole-word matching; an empty one repeats
+  the last search as is, whole-word matching included, as Vim reuses the last
+  pattern.
 - In Visual modes, they move the active end like `n`, keeping the anchor and
   shape. They search for the word under the cursor, not the selection.
 
