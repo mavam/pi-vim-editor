@@ -20,20 +20,25 @@ export function markers(line: string, pastes?: ReadonlySet<number>): Span[] {
   return spans;
 }
 
-/** Grapheme clusters of a line; a paste marker is a single cluster. */
+/**
+ * Grapheme clusters of a line; a paste marker is a single cluster. The text
+ * between markers is segmented on its own, so a character that would join
+ * a marker's bracket (a combining mark, a Prepend character) can't merge
+ * into the marker.
+ */
 export function clusters(line: string, pastes?: ReadonlySet<number>): Span[] {
-  const spans = markers(line, pastes);
   const result: Span[] = [];
-  let m = 0;
-  for (const { index, segment } of segmenter.segment(line)) {
-    while (m < spans.length && spans[m].end <= index) m++;
-    const marker = spans[m];
-    if (marker && index >= marker.start) {
-      if (index === marker.start) result.push({ ...marker });
-      continue;
-    }
-    result.push({ start: index, end: index + segment.length });
+  let from = 0;
+  const plain = (to: number) => {
+    for (const { index, segment } of segmenter.segment(line.slice(from, to)))
+      result.push({ start: from + index, end: from + index + segment.length });
+  };
+  for (const marker of markers(line, pastes)) {
+    plain(marker.start);
+    result.push({ ...marker });
+    from = marker.end;
   }
+  plain(line.length);
   return result;
 }
 

@@ -1151,6 +1151,18 @@ test("search preserves undo, dot, registers, redo, and direction across other co
   expect(editor.getText()).toBe(" foo foo");
 });
 
+test.each([["*"], ["g", "*"]])(
+  "%s takes the last word with the cursor past the line end after a paste",
+  (...keys) => {
+    const { editor, type, notes } = setup();
+    type("\x1b", "\x1b[200~foo foo\x1b[201~");
+    expect(editor.getCursor()).toEqual({ line: 0, col: 7 });
+    type(...keys);
+    expect(editor.getCursor()).toEqual({ line: 0, col: 0 });
+    expect(notes).toEqual(["Search wrapped around the prompt."]);
+  },
+);
+
 test("search history resets after submit and is private to each editor", () => {
   const { editor, type, notes } = setup();
   editor.setText("a foo");
