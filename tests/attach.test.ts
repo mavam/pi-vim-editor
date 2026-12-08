@@ -562,6 +562,30 @@ test("runs queued clipboard puts in order, and drops stale ones", async () => {
   expect(editor.getText()).toBe("a12bc");
 });
 
+test("drops a clipboard put that an earlier host started", async () => {
+  const { editor, keybindings, shared, notes, type } = setup();
+  editor.focused = true;
+  let answer = (_text: string) => {};
+  shared.clipboard.read = () =>
+    new Promise((resolve) => {
+      answer = (text) =>
+        resolve({ register: { text, linewise: false }, warning: "Old." });
+    });
+  // The read starts on an empty prompt, and then a reload hands the same
+  // editor to a new extension runtime.
+  type("\x1b", '"', "+", "p");
+  await Bun.sleep(0);
+  const later: string[] = [];
+  attach(editor, keybindings, {
+    ...shared,
+    notify: (message) => later.push(message),
+  });
+  answer("old");
+  await Bun.sleep(0);
+  expect(editor.getText()).toBe("");
+  expect([notes, later]).toEqual([[], []]);
+});
+
 // `.` cases checked against Neovim; `|` is the cursor in the initial text.
 const keyCodes: Record<string, string> = {
   "<Esc>": "\x1b",
@@ -1316,4 +1340,191 @@ test("an open autocomplete list keeps the scroll keys it pages with", async () =
   } finally {
     setKeybindings(global);
   }
+});
+
+/**
+ * Pi's two folds, as `ctx.ui`, the settings, and Pi's thinking toggle expose
+ * them, recording what each fold sets. `pinned` keeps the setting from
+ * following the toggle, as a project setting does.
+ */
+function folds(shared: Shared, editor: CustomEditor, pinned = false) {
+  const calls: string[] = [];
+  let expanded = false;
+  let hidden = false;
+  shared.tools = {
+    expanded: () => expanded,
+    expand: (value) => {
+      expanded = value;
+      calls.push(`tools ${value ? "open" : "closed"}`);
+    },
+  };
+  shared.thinkingHidden = () => (pinned ? false : hidden);
+  // Pi copies its handler into the editor when installing it.
+  editor.onAction("app.thinking.toggle", () => {
+    hidden = !hidden;
+    calls.push(`thinking ${hidden ? "hidden" : "shown"}`);
+  });
+  return calls;
+}
+
+test("zo, zc, za, zR, and zM fold the transcript and leave the prompt alone", () => {
+  const { editor, shared, type, notes } = setup();
+  const calls = folds(shared, editor);
+  type(..."foo bar", "\x1b", "x");
+  type("z", "o", "z", "c", "z", "a", "z", "M", "z", "R", "z", "R");
+  expect(calls).toEqual([
+    "tools open",
+    "tools closed",
+    "tools open",
+    "tools closed",
+    "thinking hidden",
+    "tools open",
+    "thinking shown",
+    "tools open",
+  ]);
+  // Not a change: `.` repeats the `x`, and undo and redo skip the folds.
+  expect(editor.getText()).toBe("foo ba");
+  expect(shared.register?.text).toBe("r");
+  type(".", "z", "c", "u", "z", "o", "\x12");
+  expect(editor.getText()).toBe("foo b");
+  // Visual mode keeps its selection.
+  type("v", "h", "z", "a", "d");
+  expect(editor.getText()).toBe("foo");
+  // The cursor stays, even past the last character, where a click puts it.
+  editor.setText("foo bar");
+  type("z", "a");
+  expect(editor.getCursor()).toEqual({ line: 0, col: 7 });
+  expect(calls).toHaveLength(12);
+  expect(notes).toEqual([]);
+});
+
+test("folds skip what this Pi can't fold and warn once", () => {
+  // Without thinking support, zR and zM still fold tool output.
+  const partial = setup();
+  const calls = folds(partial.shared, partial.editor);
+  partial.shared.thinkingHidden = undefined;
+  partial.type("\x1b", "z", "R", "z", "M");
+  expect(calls).toEqual(["tools open", "tools closed"]);
+  expect(partial.notes).toEqual([
+    "pi-vim-editor can't fold thinking blocks in this Pi version.",
+  ]);
+  // Without tool output support, zR and zM still fold thinking blocks.
+  const old = setup();
+  const thinking = folds(old.shared, old.editor);
+  old.shared.tools = undefined;
+  old.type(..."foo", "\x1b", "z", "o", "z", "c", "z", "M");
+  expect(thinking).toEqual(["thinking hidden"]);
+  expect(old.editor.getText()).toBe("foo");
+  expect(old.notes).toEqual([
+    "pi-vim-editor can't fold tool output in this Pi version.",
+  ]);
+});
+
+test("leaves thinking blocks alone once their setting stops following the toggle", () => {
+  const { editor, shared, type, notes } = setup();
+  const calls = folds(shared, editor, true);
+  type("\x1b", "z", "M", "z", "R", "z", "M");
+  expect(calls).toEqual([
+    "tools closed",
+    "thinking hidden",
+    "tools open",
+    "tools closed",
+  ]);
+  expect(notes).toEqual([
+    "zR and zM now leave thinking blocks alone: Pi's hideThinkingBlock setting doesn't follow Ctrl-T here, as when a project setting pins it.",
+  ]);
+});
+
+/** An editor that also gets key releases, which it may opt into in Pi. */
+class Releasing extends CustomEditor {
+  wantsKeyRelease = true;
+  /** What the editor got, after Vim. */
+  inputs: string[] = [];
+  override handleInput(data: string) {
+    this.inputs.push(data);
+    super.handleInput(data);
+  }
+}
+
+/**
+ * The Kitty release event of a key, by codepoint and CSI-u modifier value.
+ * Under Pi, only keys that don't type text have them.
+ */
+const up = (codepoint: number, modifier = 1) =>
+  `\x1b[${codepoint};${modifier}:3u`;
+const ESC_UP = up(27);
+
+test("a key's release goes where its press would, and never acts as a Vim key", () => {
+  const { editor, type, notes } = setup("bottom-right", Releasing);
+  let interrupts = 0;
+  const actions: string[] = [];
+  editor.onEscape = () => interrupts++;
+  editor.onAction("app.tools.expand", () => actions.push("tools"));
+  editor.onAction("app.thinking.toggle", () => actions.push("thinking"));
+  editor.setText("foo bar");
+  // Releasing the Esc that left INSERT mode doesn't interrupt.
+  type("\x1b", ESC_UP);
+  expect(interrupts).toBe(0);
+  // Ctrl-R redoes once, and Ctrl-V stays in Visual block mode.
+  type("x", "x", "u", "u", "\x12", up(114, 5));
+  expect(editor.getText()).toBe("foo ba");
+  type("\x16", up(118, 5));
+  expect(status(editor)?.mode).toBe("visual-block");
+  type("\x1b", ESC_UP);
+  // An open search query consumes Ctrl-K, Ctrl-O, and Ctrl-T, releases too,
+  // so the prompt, the query, and the folds stay.
+  editor.setText("draft");
+  type("0", "/", "q");
+  type("\x0b", up(107, 5), "\x0f", up(111, 5), "\x14", up(116, 5));
+  expect([editor.getText(), status(editor)?.label, actions]).toEqual([
+    "draft",
+    "/q",
+    [],
+  ]);
+  type("\x1b", ESC_UP);
+  // When something else moves the cursor, the next key only acknowledges
+  // the cancelled search, and its release doesn't reach Pi either. The key
+  // after it works again.
+  type("$", "/", "q");
+  portFor(editor)?.setCursor({ line: 0, col: 0 });
+  type("\x0b", up(107, 5));
+  expect([editor.getText(), notes]).toEqual([
+    "draft",
+    ["The prompt changed; search cancelled."],
+  ]);
+  type("x");
+  expect(editor.getText()).toBe("raft");
+  // NORMAL mode swallows Ctrl-], so its release doesn't arm Pi's jump.
+  editor.setText("abc");
+  type("0", "\x1d", up(93, 5), "i", "j");
+  expect(editor.getText()).toBe("jabc");
+  // In INSERT mode, the editor got Ctrl-U, so it gets its release too.
+  editor.inputs.length = 0;
+  type("\x15", up(117, 5), ESC_UP);
+  expect(editor.inputs).toEqual(["\x15", up(117, 5)]);
+  expect(interrupts).toBe(0);
+});
+
+test("a printable jump binding stays swallowed in NORMAL and Visual mode", () => {
+  const { editor, keybindings, type } = setup();
+  keybindings.setUserBindings({ "tui.editor.jumpForward": "x" });
+  editor.setText("abc");
+  type("\x1b", "0", "x");
+  expect(editor.getText()).toBe("abc");
+  type("v", "l", "x");
+  expect([editor.getText(), status(editor)?.mode]).toEqual(["abc", "visual"]);
+});
+
+test("a paste chunk that looks like a key release still ends the paste", () => {
+  const { editor, type } = setup("bottom-right", Releasing);
+  editor.setText("foo");
+  // Pi only skips data with a paste start, so this chunk matches a release
+  // of End (`:3F`).
+  type("\x1b", "/", "\x1b[200~ab", ":3F\x1b[201~");
+  expect(status(editor)?.label).toBe("/ab:3F");
+  type("\x1b");
+  expect(status(editor)?.mode).toBe("normal");
+  expect(status(editor)?.pending).toBe("");
+  type("0", "i", "\x1b[200~ab", ":3F\x1b[201~");
+  expect(editor.getText()).toBe("ab:3Ffoo");
 });

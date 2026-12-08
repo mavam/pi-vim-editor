@@ -12,6 +12,8 @@ export const keybindings = () =>
     ...TUI_KEYBINDINGS,
     "app.interrupt": { defaultKeys: "escape", description: "Interrupt" },
     "app.exit": { defaultKeys: "ctrl+d", description: "Exit" },
+    "app.tools.expand": { defaultKeys: "ctrl+o", description: "Tool output" },
+    "app.thinking.toggle": { defaultKeys: "ctrl+t", description: "Thinking" },
     "app.message.followUp": {
       defaultKeys: "alt+enter",
       description: "Queue follow-up message",

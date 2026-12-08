@@ -44,6 +44,11 @@ scroll the transcript (see **Scrolling the transcript** below), and a Pi action
 bound to a bare printable key is shadowed by Vim. A pending search owns its
 input instead; see **Literal prompt search** below.
 
+Pi's own fold keys, `Ctrl-O` for tool output and `Ctrl-T` for thinking
+blocks, keep working in every mode, except while a `/` or `?` search query
+is open, which consumes them like other shortcuts. The `z` commands switch
+the same two defaults; see **Folding the transcript** below.
+
 ## 4. NORMAL mode (v0.1)
 
 Counts: `{n}` works on the motions `h j k l w b e W B E f F t T ; , $ ( ) H L`,
@@ -180,6 +185,35 @@ with Pi's keys.
   Windows and WSL, `Ctrl-F` is Pi's default binding for fullscreen transcript
   search. If you bound these keys to Pi's `tui.altScreen.*` scrolling actions,
   remove those bindings, or INSERT mode loses `Ctrl-U`.
+
+### Folding the transcript
+
+| Key | Action |
+| --- | --- |
+| `zo` / `zc` / `za` | Expand / collapse / toggle tool output, like Pi's `Ctrl-O` |
+| `zR` / `zM` | Expand / collapse tool output and show / hide thinking blocks |
+
+The prompt is short, so folds act on Pi's transcript, which has no cursor.
+Like `Ctrl-O` and `Ctrl-T`, these keys set Pi's global defaults for tool
+output and thinking blocks, not the state of one block. A changed default
+applies to every block, but blocks you opened or closed with the mouse keep
+their state when the default doesn't change: with tool output already
+collapsed, `zc` leaves a result you clicked open as it is.
+
+- They work in NORMAL and all Visual modes, in fullscreen and regular mode.
+  The prompt, the cursor, and the selection stay as they are, and nothing
+  changes for `u`, `Ctrl-R`, `.`, or the register.
+- A pending `z` shows in the border. Esc or an unknown second key cancels
+  it, and so does a count: `2zo` does nothing.
+- Like `Ctrl-T`, `zR` and `zM` save whether thinking blocks are hidden in
+  Pi's global `hideThinkingBlock` setting. Pi shows a status line for each
+  change, as with its own keys.
+- If this Pi can't fold tool output or thinking blocks, the keys skip that
+  part and warn once.
+- `Ctrl-T` saves to the global settings, so when a project's settings pin
+  `hideThinkingBlock`, the setting stops showing whether thinking blocks are
+  hidden. The first `zR` or `zM` that notices warns, and from then on they
+  leave thinking blocks alone. `Ctrl-T` still works.
 
 ### Literal prompt search
 
@@ -544,6 +578,10 @@ Deliberate, to keep the scope small:
 - **`Ctrl-D` / `Ctrl-U` / `Ctrl-F` / `Ctrl-B`** scroll Pi's transcript, not
   the prompt, and leave the cursor where it is. They take no count, so
   there's no `'scroll'` option, and `Ctrl-E` / `Ctrl-Y` stay with Pi.
+- **Folds** act on Pi's transcript, not the prompt: `zo`, `zc`, and `za` set
+  Pi's default for tool output rather than the fold under the cursor, and
+  `zR` and `zM` the one for thinking blocks too. They take no count and keep a Visual selection.
+  Other `z` commands (`zO`, `zv`, `zj`, `zt`, …) aren't supported.
 - **Clipboard:** `"+` and `"*` are the only named registers; `"*` isn't the
   primary selection. In Visual mode, `"+p` puts the unnamed register, like
   plain `p`.
@@ -630,3 +668,4 @@ holds the same text unless something outside Pi changed the clipboard.
 | Edits across paste markers | Refused |
 | Passthrough keys that edit in NORMAL | Allowed, except `Ctrl-]`, and `Ctrl-D`, `Ctrl-U`, `Ctrl-F`, `Ctrl-B`, which scroll |
 | What `Ctrl-D` / `Ctrl-U` / `Ctrl-F` / `Ctrl-B` scroll | Pi's transcript, in fullscreen mode; a notice in regular mode |
+| What `z` folds | Pi's transcript: tool output with `zo` / `zc` / `za`, and thinking blocks too with `zR` / `zM` |

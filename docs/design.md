@@ -76,7 +76,7 @@ is an exact contract, not "free inheritance":
 | --- | --- |
 | Saves `getExpandedText()` of the old editor (else `getText()`), calls `setText()` on the new one | Cursor, undo, history, and paste registry of the old editor are **lost**. Pasted blocks survive only as their expanded content. This hits every editor extension; it's harmless at `session_start` with an empty prompt. Upstream ask #2. |
 | **Replaces** `onSubmit`/`onChange` with the default editor's | Never wrap these; neither can an inner factory. |
-| Copies border color, padding, autocomplete, and `actionHandlers` when present | Fine; we don't touch them. |
+| Copies border color, padding, autocomplete, and `actionHandlers` when present | Fine; we only call the thinking toggle from them (§6.3). |
 | Injects the working indicator only if `embedWorkingStatus === true` | True for Pi's default. Another extension's editor keeps its own choice; we don't force it. |
 
 Calling `setEditorComponent` only happens at `session_start`. `/reload` clears
@@ -96,8 +96,13 @@ Four members on the **instance**, each delegating to the value it replaced
 | `render(width)` | Applies opt-in cursor shapes (§7), then reverse-videos the selection in Visual mode (§6.1). Otherwise returns the original rows unchanged. |
 
 The read-only status capability (§7.1) is stored under
-`Symbol.for("pi-vim-editor")`; a second `attach()` on the same instance is a
-no-op. There's no `detach()`: removing
+`Symbol.for("pi-vim-editor")`. A second `attach()` on the same instance,
+as when an inner factory returns a cached editor after a reload, patches
+nothing and keeps the Vim state. It only points the editor at the new
+extension runtime's `Shared`, keybindings, cursor, and render callbacks,
+through a function under `Symbol.for("pi-vim-editor.host")`, since the old
+runtime's API throws once it's stale. A `"+p` the old runtime started is
+dropped before it notifies or edits, even if the prompt looks the same. There's no `detach()`: removing
 patched members could remove a later wrapper. Opt-in cursor shapes also
 decorate `focused` and the terminal, with their own cleanup (§7).
 
@@ -215,6 +220,23 @@ Emptying the prompt otherwise, with Backspace, `Ctrl-U`, `Ctrl-K`, Pi's
 and the memory. Keys decide, not `onSubmit`, which the host replaces (§3.1),
 so a completion provider or extension shortcut that empties the prompt on a
 submit key still looks like a submit.
+
+**Key releases.** An editor that sets `wantsKeyRelease` also gets Kitty
+release events, and `matchesKey` matches them like presses. Pi requests
+Kitty flags 7, without "report all keys as escape codes", so keys that type
+text, and Enter, Tab, and Backspace, have no release events; only Esc,
+Ctrl and Alt combinations, arrows, and function keys do. A release goes
+where its press would go in the current state, which one side-effect-free
+`route()` decides for both: the editor gets it unchanged if the press would
+reach the editor, and Vim drops it otherwise. So Esc releases are always
+dropped (Esc never reaches Pi as typed, and a release would match
+`app.interrupt`), as are releases during an open or just-cancelled search,
+of `Ctrl-]` outside INSERT and REPLACE, and of Vim's Ctrl keys there. The
+key that acknowledges a cancelled search ends it, so the decorator also
+remembers that key (`parseKey`) until the next press and drops its
+release. A release never reaches the engine or cancels a pending command. Repeats stay
+presses. Pi's `isKeyRelease()` only exempts data with a paste start, so an
+in-progress paste's later chunks go to the paste before this check.
 
 Bracketed paste arrives as one rewrapped chunk from `ProcessTerminal`
 (`terminal.ts:259–263`). In NORMAL it passes through and inserts at the
@@ -381,6 +403,58 @@ render, so holding a scroll key re-renders the transcript once per repeat,
 like typing does. Upstream ask #6 would remove both the private access and
 this cost.
 
+### 6.3 Transcript folds
+
+Vim's fold commands act on Pi's transcript, which has two global fold
+states and neither a per-block API nor a cursor. In NORMAL and Visual mode,
+the engine turns `zo`, `zc`, `za`, `zR`, and `zM` into a `fold` effect:
+`open`, `close`, or `toggle`, plus `all` for `zR` and `zM`. Visual mode
+keeps its mode and selection. A fold isn't a change, so `.`, undo, redo, and
+the register stay; a count or an unknown second key cancels the command.
+The decorator doesn't clamp the cursor after a `z` key, as after a scroll.
+
+Both states are defaults. Pi applies a changed value to every block, but
+clicks override single tool results and thinking runs, and an unchanged
+value keeps those overrides: Pi's tool setter skips it, and so does the
+decorator for thinking blocks, rather than toggle twice and save the
+setting twice. So `zc` doesn't collapse a result clicked open while tool
+output is collapsed.
+
+The decorator maps the effect onto Pi's two states through public members
+only, so none of this is in `port.ts`:
+
+| Fold | Read | Set |
+| --- | --- | --- |
+| Tool output (`app.tools.expand`, `Ctrl-O`) | `ctx.ui.getToolsExpanded()` | `ctx.ui.setToolsExpanded()` |
+| Thinking blocks (`app.thinking.toggle`, `Ctrl-T`), `all` only | `pi.getSettings().hideThinkingBlock` | `actionHandlers.get("app.thinking.toggle")` |
+
+`index.ts` wires both reads into `Shared` (`tools`, `thinkingHidden`).
+Thinking blocks have no setter, but `CustomEditor.actionHandlers` is a
+public map, and Pi's `setCustomEditorComponent()` copies its handlers into
+it after the factory returns, so the decorator looks the toggle up on every
+fold. Calling it does what `Ctrl-T` does, without a synthetic key: it flips
+the blocks, saves `hideThinkingBlock` to the global settings, and shows a
+status line. For an explicit state, the decorator reads the setting first
+and toggles only if it differs.
+
+The setting is live: Pi starts from the effective setting, and every change
+in the session (`Ctrl-T`, `/settings`) goes through
+`setHideThinkingBlock()`, which merges the effective settings again. Except
+when a project's settings set `hideThinkingBlock`: Pi writes toggles to the
+global layer, and the project's value keeps winning. So the decorator reads
+the setting again after toggling; if it didn't follow, it warns once and
+leaves thinking blocks alone in that editor from then on. The toggle it
+made stays: undoing it would write the global setting again, and the read
+before it was right unless `Ctrl-T` ran in the pinned project before.
+
+Fail closed: without `getToolsExpanded()` and `setToolsExpanded()`, or
+without the handler or `getSettings()`, the decorator skips that fold and
+warns once per editor. Both folds run inside the editor's `handleInput()`,
+like `Ctrl-O` and `Ctrl-T`, so Pi's render right after input shows them in
+fullscreen and regular mode; the regular renderer redraws everything when
+lines above the viewport change. Upstream ask #7 would replace the handler
+and the setting with a public getter and setter.
+
 ### Upstream asks
 
 Drafts in [`upstream.md`](upstream.md):
@@ -398,6 +472,8 @@ Drafts in [`upstream.md`](upstream.md):
    `scrollBy()` and `viewportHeight` (or `scrollViewport(action)`) on
    `ViewportTUI`, without forcing a full render, or mode-aware viewport
    bindings.
+7. `ctx.ui.getThinkingBlocksHidden()` and `setThinkingBlocksHidden()`, like
+   `getToolsExpanded()` and `setToolsExpanded()` (§6.3).
 
 ## 7. Mode indicator
 
