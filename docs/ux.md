@@ -618,7 +618,7 @@ holds the same text unless something outside Pi changed the clipboard.
 | Question | Decision |
 | --- | --- |
 | Start mode | INSERT |
-| Mode after submit | INSERT, when the prompt is actually submitted (text cleared), not on every Enter |
+| Mode after submit | INSERT, when the prompt is actually submitted (text cleared), not on every Enter or when edits empty it |
 | `j`/`k` at buffer edges | No history; line movement only |
 | INSERT label | Shown, muted |
 | `$` | On the last character, as in Vim |

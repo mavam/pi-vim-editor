@@ -203,9 +203,16 @@ them. Esc means `escape` **or** `ctrl+[` in any encoding.
 Consequence: if a user binds a Pi app action to a bare printable key, Vim
 shadows it in NORMAL mode. Documented, not solved.
 
-**Back to INSERT after submit.** After a passthrough, if the text went from
-non-empty to empty, switch to INSERT. Enter alone isn't a submit: it can
-accept autocomplete or insert a newline.
+**Back to INSERT after submit.** A passthrough submitted the prompt if the
+key can submit and the text went from non-empty to empty. The keys are those
+bound to `tui.input.submit` and `app.message.followUp`, plus Enter, which
+submits after a backslash when Shift+Enter is the submit key. Then the
+editor switches to INSERT, abandons the open change, and forgets its search,
+`gv`, and `gi` memory. An Enter that leaves text, or finds none, isn't a
+submit: it may accept autocomplete or insert a newline. Emptying
+the prompt otherwise, with Backspace, `Ctrl-U`, `Ctrl-K`, or Pi's `Ctrl-C`
+clear, is an ordinary edit that keeps the mode, the change, and the memory.
+Keys decide, not `onSubmit`, which the host replaces (§3.1).
 
 Bracketed paste arrives as one rewrapped chunk from `ProcessTerminal`
 (`terminal.ts:259–263`). In NORMAL it passes through and inserts at the

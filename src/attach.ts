@@ -105,6 +105,8 @@ const SCROLL_KEYS = [
  * those to the list before its own shortcuts, such as `Ctrl-D` quitting.
  */
 const LIST_ACTIONS = ["tui.select.pageUp", "tui.select.pageDown"] as const;
+/** Pi's actions that submit the prompt and clear it. */
+const SUBMIT_ACTIONS = ["tui.input.submit", "app.message.followUp"] as const;
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** Decorate `editor` in place. Returns false if it isn't supported. */
@@ -501,7 +503,14 @@ export function attach(
     seenText = buf.lines.join("\n");
   };
 
-  // Pass input to Pi; a prompt going from text to empty was submitted.
+  // Whether Pi may submit on `data`. Enter submits after a backslash, too,
+  // when Shift+Enter is the submit key.
+  const submits = (data: string) =>
+    matchesKey(data, "enter") ||
+    SUBMIT_ACTIONS.some((action) => keybindings.matches(data, action));
+
+  // Pass input to Pi. A submit key that empties the prompt submitted it;
+  // emptying it otherwise, as Backspace or Ctrl-U can, is just an edit.
   const forward = (data: string, buf: Buffer) => {
     const before = buf.lines.join("\n");
     const pastes = [...(buf.pastes ?? [])].join();
@@ -518,7 +527,7 @@ export function attach(
       const now = port.read();
       open = { depth: port.undoDepth(), buf: now, at: now };
     }
-    if (before !== "" && port.read().lines.join("\n") === "") {
+    if (submits(data) && before !== "" && after.lines.join("\n") === "") {
       state = initial;
       open = undefined;
     }

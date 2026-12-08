@@ -650,18 +650,76 @@ test("gv selects what Visual mode showed when outside text ended it", () => {
   expect(editor.getText()).toBe("lo world");
 });
 
-test("forgets gv's selection after submit, and keeps it per editor", () => {
-  const { editor, keybindings, shared, type } = setup();
-  editor.onSubmit = () => {};
-  type(..."foo bar", "\x1b", "0", "v", "e", "\x1b");
-  // A new editor, as after replacing this one, has none.
-  const other = new CustomEditor(tui as never, theme as never, keybindings);
-  attach(other, keybindings, shared);
-  for (const key of [..."baz", "\x1b", "0", "g", "v", "x"])
-    other.handleInput(key);
-  expect(other.getText()).toBe("az");
-  type("\r", ..."baz qux", "\x1b", "0", "g", "v", "x");
-  expect(editor.getText()).toBe("az qux");
+test.each([
+  ["Enter", "\r"],
+  ["Alt+Enter", "\x1b\r"],
+])(
+  "submitting with %s resets to INSERT and forgets gv's selection, which is per editor",
+  (_, submit) => {
+    const { editor, keybindings, shared, type } = setup();
+    editor.onSubmit = () => {};
+    // Pi's follow-up action submits like this when the agent is idle.
+    editor.onAction("app.message.followUp", () => {
+      const text = editor.getText();
+      editor.setText("");
+      editor.onSubmit?.(text);
+    });
+    type(..."foo bar", "\x1b", "0", "v", "e", "\x1b");
+    // A new editor, as after replacing this one, has none.
+    const other = new CustomEditor(tui as never, theme as never, keybindings);
+    attach(other, keybindings, shared);
+    for (const key of [..."baz", "\x1b", "0", "g", "v", "x"])
+      other.handleInput(key);
+    expect(other.getText()).toBe("az");
+    type(submit);
+    expect([editor.getText(), status(editor)?.mode]).toEqual(["", "insert"]);
+    type(..."baz qux", "\x1b", "0", "g", "v", "x");
+    expect(editor.getText()).toBe("az qux");
+  },
+);
+
+test("Enter after a backslash submits when Shift+Enter is the submit key", () => {
+  const { editor, keybindings, type } = setup();
+  // Pi's editor reads the global keybindings, which are these in Pi.
+  const global = getKeybindings();
+  setKeybindings(keybindings);
+  try {
+    keybindings.setUserBindings({
+      "tui.input.submit": "shift+enter",
+      "tui.input.newLine": "enter",
+    });
+    editor.onSubmit = () => {};
+    type(..."a\\", "\x1b", "v", "\x1b", "A", "\r");
+    expect(editor.getText()).toBe("");
+    type(..."bc", "\x1b", "0", "g", "v", "x");
+    expect(editor.getText()).toBe("c");
+  } finally {
+    setKeybindings(global);
+  }
+});
+
+test.each([
+  ["Backspace", "\x7f"],
+  ["Ctrl-U", "\x15"],
+])(
+  "emptying the prompt with %s in INSERT keeps one change and gv's selection",
+  (_, clear) => {
+    const { editor, type } = setup();
+    type("a", "\x1b", "v", "\x1b", "g", "i", clear, ..."xy", "\x1b");
+    expect([editor.getText(), status(editor)?.mode]).toEqual(["xy", "normal"]);
+    type("u");
+    expect(editor.getText()).toBe("a");
+    type("g", "v", "d");
+    expect(editor.getText()).toBe("");
+  },
+);
+
+test("emptying the prompt in NORMAL mode keeps the mode and gi's position", () => {
+  const { editor, type } = setup();
+  type(..."abc", "\x1b", "0", "\x0b");
+  expect([editor.getText(), status(editor)?.mode]).toEqual(["", "normal"]);
+  type("g", "i", "x", "\x1b");
+  expect(editor.getText()).toBe("x");
 });
 
 test("hands Esc and Enter in NORMAL mode to Pi", () => {
