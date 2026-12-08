@@ -1,0 +1,9 @@
+created: 2026-12-08
+title: Transcript scrolling with Vim keys
+intro: >-
+  Vim's scroll keys now work in NORMAL and Visual mode: `Ctrl-D` and `Ctrl-U` scroll
+  Pi's transcript by half a page, and `Ctrl-F` and `Ctrl-B` by a full page, without
+  touching the prompt. This release also requires Pi 1.8.
+source:
+  mode: sync-stable-queue
+  previous_stable: v0.10.1
