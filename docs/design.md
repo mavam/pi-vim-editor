@@ -1,6 +1,6 @@
 # pi-vim-editor — architecture design
 
-Status: draft, revised after review · Target host: the latest Pi release (≥ 1.4.0) ·
+Status: draft, revised after review · Target host: the latest Pi release (≥ 1.8.0) ·
 License: MIT
 
 ## 1. Goals and non-goals
