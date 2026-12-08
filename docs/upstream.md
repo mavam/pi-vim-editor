@@ -165,3 +165,10 @@ through `CustomEditor.actionHandlers`, and the `hideThinkingBlock` setting
 to tell the current state. That setting stops reflecting the state when a
 project's settings pin it, since toggles go to the global settings, so the
 extension has to give up on thinking blocks there.
+
+Both states are also only defaults: clicks override single tool results and
+thinking runs, and an unchanged value keeps those overrides, since
+`setToolsExpanded()` skips it. So `zc` can't collapse a result the user
+clicked open while tool output is collapsed. Letting the setters reset
+per-component overrides, for example with a `{ reset: true }` option, would
+make `zc` and `zM` collapse everything.

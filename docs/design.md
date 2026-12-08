@@ -412,6 +412,13 @@ keeps its mode and selection. A fold isn't a change, so `.`, undo, redo, and
 the register stay; a count or an unknown second key cancels the command.
 The decorator doesn't clamp the cursor after a `z` key, as after a scroll.
 
+Both states are defaults. Pi applies a changed value to every block, but
+clicks override single tool results and thinking runs, and an unchanged
+value keeps those overrides: Pi's tool setter skips it, and so does the
+decorator for thinking blocks, rather than toggle twice and save the
+setting twice. So `zc` doesn't collapse a result clicked open while tool
+output is collapsed.
+
 The decorator maps the effect onto Pi's two states through public members
 only, so none of this is in `port.ts`:
 

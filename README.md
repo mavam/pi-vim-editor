@@ -112,8 +112,10 @@ fullscreen mode.
 
 **Folding the transcript**
 
-In NORMAL and Visual mode, these keys fold the conversation above the prompt.
-Pi folds all tool output, or all thinking blocks, at once.
+In NORMAL and Visual mode, these keys fold the conversation above the prompt
+by setting Pi's defaults for tool output and thinking blocks, as `Ctrl-O` and
+`Ctrl-T` do. Blocks you opened or closed with the mouse keep their state
+unless the default changes.
 
 | Key | Action |
 | --- | --- |
@@ -258,7 +260,7 @@ published npm release may not yet include its latest features.
 | Replace mode `R` | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | ✅ |
 | Search `/` `?` `n` | ✅ literal | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ smart-case |
 | Scrolling `Ctrl-D` | Transcript² | Prompt | ❌ | Transcript², opt-in | ❌ | Prompt | Prompt, transcript |
-| Folds `zo` `zc` | All blocks | ❌ | ❌ | ❌ | ❌ | ❌ | Per block |
+| Folds `zo` `zc` | Global | ❌ | ❌ | ❌ | ❌ | ❌ | Per block |
 | Macros, named registers | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
 | System clipboard | both ways | both ways | yanks | ❌ | ❌ | both ways | both ways |
 | Ex commands | `:q` | Pi commands | Pi commands | ❌ | ❌ | Pi commands, editing | ❌ |
