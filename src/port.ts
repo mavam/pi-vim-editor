@@ -51,7 +51,7 @@ export type Port = {
   scroll(direction: 1 | -1, unit: "half" | "page"): Scrolled;
 };
 
-/** `regular`: Pi isn't in fullscreen mode; `unsupported`: internals differ. */
+/** `regular`: Pi is in regular mode; `unsupported`: the TUI isn't Pi's. */
 export type Scrolled = "scrolled" | "regular" | "unsupported";
 
 export type Layout = {
@@ -265,7 +265,8 @@ export function portFor(editor: object): Port | undefined {
       // The editor's TUI follows Pi's renderer switches, so look up the
       // methods now rather than when attaching.
       const tui = e.tui;
-      if (tui?.mode !== "fullscreen") return "regular";
+      if (tui?.mode === "regular") return "regular";
+      if (tui?.mode !== "fullscreen") return "unsupported";
       const height =
         typeof tui.getPrimaryScrollView === "function"
           ? tui.getPrimaryScrollView()?.viewportHeight

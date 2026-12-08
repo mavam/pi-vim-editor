@@ -1073,16 +1073,33 @@ function fullscreen(height?: number) {
 test("Ctrl-D, Ctrl-U, Ctrl-F, and Ctrl-B scroll the transcript in NORMAL and Visual mode", () => {
   const { screen, scrolls } = fullscreen(20);
   const { editor, type, notes } = setup("bottom-right", CustomEditor, screen);
-  type(..."foo bar", "\x1b", "\x04", "\x15", "\x06", "\x02");
+  let exits = 0;
+  editor.onCtrlD = () => {
+    exits++;
+  };
+  // On an empty prompt, too, where Pi's Ctrl-D would quit. A Kitty release
+  // doesn't scroll again.
+  type("\x1b", "\x04", "\x1b[100;5:3u");
+  expect(exits).toBe(0);
+  type("i", ..."foo bar", "\x1b", "\x15", "\x06", "\x02");
   expect(scrolls).toEqual([10, -10, 16, -16]);
   expect(editor.getText()).toBe("foo bar");
+  // The cursor stays, even past the last character, where a click puts it.
+  editor.setText("foo bar");
+  type("\x04");
+  expect(editor.getCursor()).toEqual({ line: 0, col: 7 });
   // Visual mode keeps its selection; a count only cancels.
-  type("v", "h", "\x04", "d", "3", "\x06");
-  expect(scrolls).toEqual([10, -10, 16, -16, 10]);
+  type("h", "v", "h", "\x04", "d", "3", "\x06");
+  expect(scrolls).toEqual([10, -10, 16, -16, 10, 10]);
   expect(editor.getText()).toBe("foo b");
-  // INSERT mode keeps Pi's keys: Ctrl-U deletes to the line start.
+  // INSERT mode keeps Pi's keys: Ctrl-U deletes to the line start, and
+  // Ctrl-D on an empty prompt quits.
   type("i", "\x15");
   expect(editor.getText()).toBe("b");
+  type("\x04");
+  expect([editor.getText(), exits]).toEqual(["", 0]);
+  type("\x04");
+  expect(exits).toBe(1);
   expect(notes).toEqual([]);
 });
 
@@ -1105,13 +1122,17 @@ test("scroll keys never edit when Pi can't scroll the transcript", () => {
   ]);
 });
 
-test("an open autocomplete list keeps the scroll keys it moves with", async () => {
+test("an open autocomplete list keeps the scroll keys it pages with", async () => {
   const { screen, scrolls } = fullscreen(20);
   const { editor, keybindings, type } = setup(
     "bottom-right",
     CustomEditor,
     screen,
   );
+  let exits = 0;
+  editor.onCtrlD = () => {
+    exits++;
+  };
   // Pi's editor reads the global keybindings, which are these in Pi.
   const global = getKeybindings();
   setKeybindings(keybindings);
@@ -1120,18 +1141,20 @@ test("an open autocomplete list keeps the scroll keys it moves with", async () =
     const items = ["alpha", "beta"].map((value) => ({ value, label: value }));
     editor.setAutocompleteProvider({
       getSuggestions: async () => ({ items, prefix: "" }),
-      applyCompletion: (lines, cursorLine, cursorCol) => ({
-        lines,
-        cursorLine,
-        cursorCol,
+      applyCompletion: (_lines, _line, _col, item) => ({
+        lines: [item.value],
+        cursorLine: 0,
+        cursorCol: item.value.length,
       }),
     });
-    type(..."foo ", "\x1b", "\t");
+    // On an empty prompt, where Pi's Ctrl-D would otherwise quit.
+    type("\x1b", "\t");
     await Bun.sleep(10);
     expect(editor.isShowingAutocomplete()).toBe(true);
-    type("\x04", "\x15");
+    type("\x04", "\x15", "\t");
+    expect(exits).toBe(0);
     expect(scrolls).toEqual([-10]);
-    expect(editor.getText()).toBe("foo ");
+    expect(editor.getText()).toBe("beta");
   } finally {
     setKeybindings(global);
   }

@@ -105,7 +105,8 @@ terminal owns the scrollback, so these keys only show a notice. They never
 edit the prompt in NORMAL mode, and `Ctrl-D` no longer quits Pi there; use
 `:q` or `ZZ`. INSERT mode keeps Pi's keys: `Ctrl-U` deletes to the line start,
 and `Ctrl-D` deletes forward or quits on an empty prompt. On Windows and WSL,
-`Ctrl-F` keeps opening Pi's transcript search.
+`Ctrl-F` keeps opening Pi's transcript search, its default binding there in
+fullscreen mode.
 
 **Literal prompt search**
 

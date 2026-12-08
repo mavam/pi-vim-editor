@@ -198,7 +198,7 @@ recognized. Esc means `escape` **or** `ctrl+[` in any encoding.
 | Esc, nothing pending | Pass `"\x1b"` through → `app.interrupt`. |
 | Printable key | Engine. Unmapped keys are consumed and cancel pending. |
 | Key bound to `tui.editor.jumpForward`/`jumpBackward` (`Ctrl-]`) | Consume: Pi's jump would swallow the next key outside Vim. |
-| `Ctrl-D`, `Ctrl-U`, `Ctrl-F`, `Ctrl-B` | Engine: scroll the transcript (§6.2), or cancel pending. Consume, unless an open autocomplete list moves with the key. |
+| `Ctrl-D`, `Ctrl-U`, `Ctrl-F`, `Ctrl-B` | Engine: scroll the transcript (§6.2), or cancel pending. Consume, unless an open autocomplete list pages with the key. |
 | Anything else (Enter, Tab, arrows, Ctrl/Alt keys, paste) | Cancel pending, pass through. These can still edit text (Tab completion, `Ctrl-Y`, paste); that's intended. |
 
 Consequence: if a user binds a Pi app action to a bare printable key, Vim
@@ -344,20 +344,28 @@ The decorator maps the keys to the engine's `CTRL_D` and the like, as it does
 for `Ctrl-R`. The engine checks them first, before any parsing, so they never
 become the argument of `r`, `f`, or `:`: with nothing pending, they emit a
 `scroll` effect; otherwise they only clear the pending keys. Mode, anchor, and
-block columns stay, so Visual mode keeps its selection. With autocomplete
-open, a key that matches a `tui.select.*` list action goes to Pi instead, as
-`CustomEditor` lets those win over app actions.
+block columns stay, so Visual mode keeps its selection, and the decorator
+records the editor without clamping the cursor, so even a cursor a click left
+past the last character stays. Only key presses scroll: an editor that sets
+`wantsKeyRelease` also gets releases, which `matchesKey` matches too.
+
+With autocomplete open, a key bound to `tui.select.pageUp` or `pageDown` goes
+to Pi instead: `CustomEditor` hands those to the list before its app actions.
+`tui.select.up` and `down` don't get that priority, so forwarding them could
+run `app.exit` on an empty prompt; they scroll like any other binding.
 
 `port.scroll()` reaches the TUI through the editor's `tui` member, the
 reference Pi passes to editor factories. It follows Pi's renderer switches,
 so `scroll()` looks everything up on each call and never caches methods: a
 method taken from the fullscreen renderer throws after a switch to regular
-mode. It returns `regular` unless `tui.mode` is `fullscreen`. Then it needs the
-public `scrollBy(lines)` and the private `getPrimaryScrollView()`, whose
-`viewportHeight` is the transcript's visible height; the terminal's rows would
-include the editor and footer, so pages would skip lines. Without both, it
-returns `unsupported`, and the decorator warns once per editor; the keys
-still never reach Pi. Steps are Pi's: `max(1, ⌊h/2⌋)` and `max(1, h − 4)`.
+mode. It returns `regular` when `tui.mode` is `regular`, which shows a
+notice, and `unsupported` unless it's `fullscreen`. In fullscreen mode, it
+needs the public `scrollBy(lines)` and the private `getPrimaryScrollView()`,
+whose `viewportHeight` is the transcript's visible height; the terminal's rows
+would include the editor and footer, so pages would skip lines. Without both,
+it returns `unsupported`, too, and the decorator warns once per editor; the
+keys still never reach Pi. Steps are Pi's: `max(1, ⌊h/2⌋)` and
+`max(1, h − 4)`.
 
 `scrollBy` asks for a view-only render, which reuses the transcript's
 rendered lines, but any key the editor handles is followed by Pi's full

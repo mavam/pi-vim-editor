@@ -150,24 +150,27 @@ prompt’s start) leaves the previous register unchanged, unlike Vim.
 
 These keys scroll the conversation, not the prompt: in Pi's fullscreen mode,
 that's what needs scrolling, and the prompt has its own motions. The steps
-are Pi's own: half of the transcript's visible rows, or all of them but four.
-Scrolling to the end follows new output again, as with Pi's keys.
+are Pi's own: half of the transcript's visible rows, or all but four of them,
+and always at least one row. Scrolling to the end follows new output again, as
+with Pi's keys.
 
 - They work in NORMAL and all Visual modes. The prompt, the cursor, and the
-  selection stay as they are, and nothing changes for `u` or `.`.
+  selection stay as they are, even a cursor a click left past the last
+  character, and nothing changes for `u` or `.`.
 - They aren't motions and take no count. With a pending count or command
   (`3`, `d`, `r`, `f`, `:q`), they cancel it without scrolling.
 - In regular mode, the terminal owns the scrollback. They show a notice
   instead of scrolling, and still never edit.
-- With an open autocomplete list, a key bound to moving through the list
-  (`tui.select.up`, `down`, `pageUp`, or `pageDown`) moves through it instead.
+- With an open autocomplete list, a key bound to paging through the list
+  (`tui.select.pageUp` or `pageDown`) pages through it instead, since Pi gives
+  those keys to the list before its own shortcuts.
 - In NORMAL and Visual mode, they shadow whatever Pi or another extension
   binds to them: `Ctrl-D` no longer quits on an empty prompt (use `:q` or
   `ZZ`), and `Ctrl-U` no longer deletes. INSERT mode keeps Pi's keys.
 - Keys Pi handles before the editor keep Pi's behavior in every mode: on
-  Windows and WSL, `Ctrl-F` opens transcript search. If you bound these keys to
-  Pi's `tui.altScreen.*` scrolling actions, remove those bindings, or INSERT
-  mode loses `Ctrl-U`.
+  Windows and WSL, `Ctrl-F` is Pi's default binding for fullscreen transcript
+  search. If you bound these keys to Pi's `tui.altScreen.*` scrolling actions,
+  remove those bindings, or INSERT mode loses `Ctrl-U`.
 
 ### Literal prompt search
 
