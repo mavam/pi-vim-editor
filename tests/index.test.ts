@@ -15,7 +15,8 @@ function start(
   let installed: Factory | undefined;
   let handler: ((event: unknown, ctx: unknown) => void) | undefined;
   extension({
-    getSettings: () => settings,
+    // A copy on every call, as Pi's.
+    getSettings: () => structuredClone(settings),
     on: (event: string, h: typeof handler) => {
       if (event === "session_start") handler = h;
     },
@@ -69,8 +70,10 @@ test.each([
 );
 
 test("folds tool output through ctx.ui and thinking blocks through Pi's toggle", () => {
+  // Pi's own state, which `getSettings()` copies.
   const settings = { hideThinkingBlock: false };
   let expanded = false;
+  const toggles: string[] = [];
   const factory = start("tui", undefined, settings, {
     getToolsExpanded: () => expanded,
     setToolsExpanded: (value: boolean) => {
@@ -81,11 +84,23 @@ test("folds tool output through ctx.ui and thinking blocks through Pi's toggle",
   // What Pi's Ctrl-T handler does to the setting.
   editor.onAction("app.thinking.toggle", () => {
     settings.hideThinkingBlock = !settings.hideThinkingBlock;
+    toggles.push(settings.hideThinkingBlock ? "hidden" : "shown");
   });
-  for (const key of ["\x1b", ..."za"]) editor.handleInput(key);
-  expect([expanded, settings.hideThinkingBlock]).toEqual([true, false]);
-  for (const key of "zM") editor.handleInput(key);
-  expect([expanded, settings.hideThinkingBlock]).toEqual([false, true]);
+  const type = (keys: string) => {
+    for (const key of keys) editor.handleInput(key);
+  };
+  editor.handleInput("\x1b");
+  type("za");
+  expect(expanded).toBe(true);
+  // Ctrl-T hid thinking blocks since, so zM only collapses tool output.
+  settings.hideThinkingBlock = true;
+  type("zM");
+  expect([expanded, toggles]).toEqual([false, []]);
+  type("zRzR");
+  expect([expanded, toggles]).toEqual([true, ["shown"]]);
+  settings.hideThinkingBlock = true;
+  type("zRzM");
+  expect(toggles).toEqual(["shown", "shown", "hidden"]);
 });
 
 test("leaves the editor alone outside the TUI", () => {
