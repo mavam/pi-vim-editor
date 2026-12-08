@@ -469,6 +469,17 @@ are installed.
 
 - **Per editor:** mode, pending keys, last snapshot. A new editor starts in
   INSERT.
+- **`gv` and `gi`:** `State.area` is the last Visual selection (mode,
+  anchor, cursor, block `$`), and `State.resume` the cursor as INSERT or
+  REPLACE mode last ended, before Esc's step left. `press()` records the
+  area whenever a key ends Visual mode, `esc()` records both, and the
+  decorator, when outside text ends Visual mode, records the selection with
+  the cursor it last saw. `.` puts the area back after replaying, since
+  Vim's redo doesn't set it; replayed typing does move `resume`, as in Vim.
+  Like search memory, both carry across modes and go with the state on
+  submit and editor replacement. Edits don't adjust them; `gv` and `gi`
+  clamp them onto the buffer and grapheme boundaries. `gi` reports its
+  change as `i`, so `.` types at the cursor instead of jumping back.
 - **Per extension:** the unnamed register `{ text, linewise }`. It holds plain
   text only (markers are refused), so it survives submits and editor
   recreation.

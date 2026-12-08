@@ -32,7 +32,9 @@ import {
   type LineSpan,
   label,
   type Mode,
+  memory,
   overtype,
+  type Pos,
   press,
   putText,
   type Register,
@@ -45,6 +47,7 @@ import {
   type Typed,
   typed,
   uncounted,
+  unselect,
   untype,
 } from "./engine.js";
 import { type Layout, portFor } from "./port.js";
@@ -138,6 +141,9 @@ export function attach(
   // what's on screen.
   let shown = false;
   let seen = "";
+  // The cursor in `seen`: where the selection ended if outside text ends
+  // Visual mode.
+  let seenCursor: Pos = { line: 0, col: 0 };
   // The text as the last undo or redo left it.
   let undone = "";
   let seenText = "";
@@ -360,6 +366,8 @@ export function attach(
     const change = last;
     if (!change) return;
     const depth = port.undoDepth();
+    // As in Vim, repeating a Visual change doesn't change what `gv` selects.
+    const { area } = state;
     const n = change.visual ? undefined : (count ?? change.count);
     const counted = !change.visual && countable(change.keys);
     const keys =
@@ -367,6 +375,7 @@ export function attach(
     // Only commands that just start typing repeat their text n times.
     const typesText = /^[iaIAoOR]$/.test(change.keys[0] ?? "");
     replay(change, keys, !counted && typesText ? (n ?? 1) : 1);
+    state = { ...state, area };
     last = { ...change, count: n };
     if (port.undoDepth() > depth) port.collapseUndo(depth);
   };
@@ -375,7 +384,7 @@ export function attach(
     if (change.visual) {
       const { state: selected, cursor } = reselect(change.visual, port.read());
       port.setCursor(cursor);
-      state = { ...selected, find: state.find, search: state.search };
+      state = { ...memory(state), ...selected };
     }
     for (const key of keys) perform(key);
     const started = open;
@@ -400,13 +409,10 @@ export function attach(
           run(retype(port.read(), { ...change.typed, text: fresh() }));
       const { back, forward, text } = change.typed;
       if (started?.block && !back && !forward && text && !text.includes("\n")) {
+        // Typing stopped on the top line, as Esc would have recorded.
+        const resume = port.read().cursor;
         run(replicate(started.block, text, port.read()));
-        state = {
-          mode: "normal",
-          keys: [],
-          find: state.find,
-          search: state.search,
-        };
+        state = { ...memory(state), mode: "normal", keys: [], resume };
         return;
       }
     }
@@ -422,13 +428,9 @@ export function attach(
   const reconcile = (buf: Buffer) => {
     if (typing() || fingerprint(buf) === seen) return;
     if (state.query) cancelledQuery = true;
+    // `gv` gets the selection as it was last seen, before the change.
     if (buf.lines.join("\n") !== seenText && isVisual(state.mode))
-      state = {
-        mode: "normal",
-        keys: [],
-        find: state.find,
-        search: state.search,
-      };
+      state = unselect(state, seenCursor);
     else state = { ...state, keys: [], query: undefined };
   };
 
@@ -495,6 +497,7 @@ export function attach(
       buf = port.read();
     }
     seen = fingerprint(buf);
+    seenCursor = buf.cursor;
     seenText = buf.lines.join("\n");
   };
 

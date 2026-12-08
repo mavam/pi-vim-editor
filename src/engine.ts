@@ -51,6 +51,13 @@ export type Mode =
 export type Find = { key: string; arg: string };
 type Search = { text: string; direction: 1 | -1 };
 type Query = Search & { count: number; unsupported?: boolean };
+/** The last Visual selection, for `gv`: its mode, both ends, and block `$`. */
+export type Area = {
+  mode: Mode;
+  anchor: Pos;
+  cursor: Pos;
+  dollar?: boolean;
+};
 /** `anchor` is the fixed end of a Visual selection; the cursor is the other. */
 export type State = {
   mode: Mode;
@@ -58,6 +65,10 @@ export type State = {
   find?: Find;
   /** Last accepted literal search, independent of character-find and dot. */
   search?: Search;
+  /** The selection as Visual mode last ended, for `gv`. */
+  area?: Area;
+  /** The cursor as INSERT or REPLACE mode last ended, for `gi`. */
+  resume?: Pos;
   query?: Query;
   anchor?: Pos;
   /** Visual block `$`: the block extends to the end of every line. */
@@ -125,6 +136,37 @@ const SCROLLS: Record<
 const INDENT = "  ";
 
 export const initial: State = { mode: "insert", keys: [] };
+
+/**
+ * What outlives mode changes: the last find and search, and where Visual and
+ * INSERT mode last ended.
+ */
+export function memory(
+  state: State,
+): Pick<State, "find" | "search" | "area" | "resume"> {
+  const { find, search, area, resume } = state;
+  return { find, search, area, resume };
+}
+
+/** The selection to remember for `gv` when Visual mode ends at `cursor`. */
+function areaOf(state: State, cursor: Pos): Area | undefined {
+  if (!isVisual(state.mode)) return state.area;
+  const anchor = state.anchor ?? cursor;
+  return { mode: state.mode, anchor, cursor, dollar: state.dollar };
+}
+
+/**
+ * Leave Visual mode for NORMAL, remembering the selection for `gv`. `cursor`
+ * is where the selection ended, even if something has moved it since.
+ */
+export function unselect(state: State, cursor: Pos): State {
+  return {
+    ...memory(state),
+    mode: "normal",
+    keys: [],
+    area: areaOf(state, cursor),
+  };
+}
 
 const LABELS: Record<Mode, string> = {
   insert: "INSERT",
@@ -341,12 +383,7 @@ export function esc(
   if (state.mode === "normal") return { state, effects: [], passthrough: true };
   if (isVisual(state.mode))
     return {
-      state: {
-        mode: "normal",
-        keys: [],
-        find: state.find,
-        search: state.search,
-      },
+      state: unselect(state, buf.cursor),
       effects: [],
       passthrough: false,
     };
@@ -354,8 +391,9 @@ export function esc(
   const spans = clusters(buf.lines[cursor.line], buf.pastes);
   const ci = clusterIndex(spans, cursor.col);
   const col = ci > 0 ? spans[ci - 1].start : 0;
+  // `gi` resumes where typing stopped, before the step left (Vim's `'^`).
   return {
-    state: { ...state, mode: "normal", keys: [] },
+    state: { ...state, mode: "normal", keys: [], resume: cursor },
     effects: [{ kind: "move", to: { line: cursor.line, col } }],
     passthrough: false,
   };
@@ -421,7 +459,17 @@ export function press(
     return searchMotion(done, buf, search, count);
   }
   const result = pressCommand(state, key, buf, register, options);
-  return { ...result, state: { ...result.state, search: state.search } };
+  // Every key that ends Visual mode remembers the selection for `gv`.
+  const ended = isVisual(state.mode) && !isVisual(result.state.mode);
+  return {
+    ...result,
+    state: {
+      ...result.state,
+      search: state.search,
+      area: ended ? areaOf(state, buf.cursor) : state.area,
+      resume: state.resume,
+    },
+  };
 }
 
 function pressCommand(
@@ -466,6 +514,9 @@ function pressCommand(
   const parsed = parse(keys);
   if (parsed === "pending") return { state: { ...state, keys }, effects: [] };
   if (parsed === "invalid") return { state: done("normal"), effects: [] };
+  if (parsed.kind === "edit" && parsed.key === "gv")
+    return reselectArea(state, buf);
+  if (parsed.kind === "edit" && parsed.key === "gi") return resume(state, buf);
   const found = withFind(parsed, state.find);
   if (!found) return { state: done("normal"), effects: [] };
   const { command, find } = found;
@@ -480,6 +531,49 @@ function pressCommand(
       ? keys
       : undefined;
   return { state: done(mode, find), effects, change };
+}
+
+/**
+ * `gv`: select the last Visual area again, in its mode, with the cursor at
+ * the same end. Edits since then don't move it; it's only clamped.
+ */
+function reselectArea(state: State, buf: Buffer): Result {
+  const { area } = state;
+  if (!area) return { state: { ...state, keys: [] }, effects: [] };
+  const onto = (pos: Pos) => clamp(buf, fit(buf, pos));
+  return {
+    state: {
+      ...state,
+      mode: area.mode,
+      keys: [],
+      anchor: onto(area.anchor),
+      dollar: area.dollar,
+      columns: undefined,
+    },
+    effects: [{ kind: "move", to: onto(area.cursor) }],
+  };
+}
+
+/**
+ * `gi`: INSERT where INSERT or REPLACE mode last stopped, on a grapheme
+ * boundary of the current buffer. Its change is `i`'s, so `.` types at the
+ * cursor rather than jumping back.
+ */
+function resume(state: State, buf: Buffer): Result {
+  if (!state.resume) return { state: { ...state, keys: [] }, effects: [] };
+  const { line, col } = fit(buf, state.resume);
+  const span = clusters(buf.lines[line], buf.pastes).find(
+    (s) => s.start < col && col < s.end,
+  );
+  const to = { line, col: span?.start ?? col };
+  return {
+    state: { ...state, mode: "insert", keys: [] },
+    effects: [
+      { kind: "move", to },
+      { kind: "mode", mode: "insert" },
+    ],
+    change: ["i"],
+  };
 }
 
 const CLIPBOARD = new Set(["+", "*"]);
@@ -1486,7 +1580,7 @@ const CHANGES = new Set([
   ">>",
   "<<",
 ]);
-const OBJECTS = new Set("wWsp\"'`()[]{}");
+const OBJECTS = new Set("wWsp\"'`()[]{}<>bB");
 
 type Op = "d" | "c" | "y" | "gu" | "gU" | "gq" | "gw";
 const OPERATORS: readonly Op[] = ["d", "c", "y", "gu", "gU", "gq", "gw"];
@@ -1584,6 +1678,11 @@ function parse(keys: readonly string[]): Command | "pending" | "invalid" {
     const target = motion(total);
     return typeof target === "string" ? target : { kind: "op", op, target };
   }
+  // `gv` reselects and `gi` resumes INSERT; neither takes a count.
+  if (key === "g" && (keys[i + 1] === "v" || keys[i + 1] === "i"))
+    return n === undefined
+      ? { kind: "edit", key: `g${keys[i + 1]}` }
+      : "invalid";
   if (key === ">" || key === "<" || key === "Z") {
     i++;
     if (i >= keys.length) return "pending";
@@ -1609,12 +1708,7 @@ function parse(keys: readonly string[]): Command | "pending" | "invalid" {
 /** Run a pending Ex command (`:q`, `:q!`, `:qa`, `:qa!`) on Enter. */
 export function ex(state: State): Result {
   const command = state.keys.slice(1).join("");
-  const done: State = {
-    mode: "normal",
-    keys: [],
-    find: state.find,
-    search: state.search,
-  };
+  const done: State = { ...memory(state), mode: "normal", keys: [] };
   const quit = /^qa?(!?)$/.exec(command);
   if (quit)
     return { state: done, effects: [{ kind: "quit", force: quit[1] === "!" }] };
@@ -2388,6 +2482,10 @@ const PAIRS: Record<string, [string, string]> = {
   "]": ["[", "]"],
   "{": ["{", "}"],
   "}": ["{", "}"],
+  "<": ["<", ">"],
+  ">": ["<", ">"],
+  b: ["(", ")"],
+  B: ["{", "}"],
 };
 
 function objectRange(

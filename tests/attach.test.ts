@@ -617,6 +617,53 @@ test("repeats INSERT edits with their pasted blocks and counts", () => {
   );
 });
 
+test("gi resumes typing where Esc stopped it, as one change that . repeats like i", () => {
+  const { editor, type } = setup();
+  type(..."foo", "\x1b", "0", "g", "i", ..."! ?", "\x1b");
+  expect(editor.getText()).toBe("foo! ?");
+  // `.` types at the cursor instead of jumping back.
+  type("0", ".");
+  expect(editor.getText()).toBe("! ?foo! ?");
+  type("u");
+  expect(editor.getText()).toBe("foo! ?");
+  type("u");
+  expect(editor.getText()).toBe("foo");
+});
+
+test("gv isn't a change, and repeating a Visual change keeps its area", () => {
+  const { editor, shared, type } = setup();
+  type(..."abc def ghi jkl", "\x1b", "0", "v", "l", "x", "w", ".");
+  expect(editor.getText()).toBe("c f ghi jkl");
+  type("g", "v", "\x1b", "u");
+  expect(editor.getText()).toBe("c def ghi jkl");
+  expect(shared.register?.text).toBe("de");
+  // As in Vim, `.` didn't change what `gv` selects.
+  type("0", "g", "v", "d");
+  expect(editor.getText()).toBe("def ghi jkl");
+});
+
+test("gv selects what Visual mode showed when outside text ended it", () => {
+  const { editor, type } = setup();
+  type(..."foo bar", "\x1b", "0", "v", "e");
+  editor.setText("hello world");
+  type("g", "v", "d");
+  expect(editor.getText()).toBe("lo world");
+});
+
+test("forgets gv's selection after submit, and keeps it per editor", () => {
+  const { editor, keybindings, shared, type } = setup();
+  editor.onSubmit = () => {};
+  type(..."foo bar", "\x1b", "0", "v", "e", "\x1b");
+  // A new editor, as after replacing this one, has none.
+  const other = new CustomEditor(tui as never, theme as never, keybindings);
+  attach(other, keybindings, shared);
+  for (const key of [..."baz", "\x1b", "0", "g", "v", "x"])
+    other.handleInput(key);
+  expect(other.getText()).toBe("az");
+  type("\r", ..."baz qux", "\x1b", "0", "g", "v", "x");
+  expect(editor.getText()).toBe("az qux");
+});
+
 test("hands Esc and Enter in NORMAL mode to Pi", () => {
   const { editor, type } = setup();
   let interrupted = false;

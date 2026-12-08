@@ -440,6 +440,82 @@ test.each(["di`", "ca`", "yi`", "gui`", "gUa`", "vi`d", "va`y"])(
   },
 );
 
+// `b` and `B` are `(` and `{`; `<` and `>` are angle brackets. They follow
+// the other bracket objects: same line, cursor inside, no counts. Checked
+// with Vim, except where the cursor isn't inside.
+test.each([
+  ["f(a, (|b))", "dib", "f(a, (|))"],
+  ["f(a, (b)|)", "dab", "|f"],
+  ["x {a {|b} c} y", "diB", "x {a {|} c} y"],
+  ["x {a|b} y", "caBz<esc>", "x |z y"],
+  ["Vec<Opt<|T>>", "di<", "Vec<Opt<|>>"],
+  ["Vec<Opt<|T>>", "da>", "Vec<Opt|>"],
+  ["<a|b>", "ci>x<esc>", "<|x>"],
+  ["x (a|b) y", "yibP", "x (a|bab) y"],
+  ["x (a|b) y", "vibd", "x (|) y"],
+  ["x {a|b} y", "vaBd", "x | y"],
+  ["x <a|b> y", "Vi<d", "x <|> y"],
+  ["x <a|b> y", "<C-v>a>d", "x | y"],
+  ["(a|b)", "2dib", "(a|b)"],
+  ["<a|b>", "d2i<", "<a|b>"],
+  ["|x <ab>", "di<", "|x <ab>"],
+  ["<|a\nb>", "di<", "<|a\nb>"],
+  // Without `i` or `a`, `<` and `>` still outdent and indent, and `b` and
+  // `B` still move; `%` still skips angle brackets.
+  ["  |a\n  b", "Vj<", "|a\nb"],
+  ["foo |bar", "vbd", "|ar"],
+  ["a.b |c", "vBd", "|"],
+  ["foo |bar", "db", "|bar"],
+  ["a.b |c", "dB", "|c"],
+  ["|<a> (b)", "%", "<a> (b|)"],
+])("bracket object: %j + %j → %j", (before, keys, after) => {
+  expect(run(before, keys)).toBe(after);
+});
+
+test.each(["dib", "caB", "yi<", "va>d"])(
+  "refuses bracket objects touching paste markers: %s",
+  (keys) => {
+    expect(run(`(<{|${paste}}>)`, keys)).toBe("refused");
+  },
+);
+
+// `gv` selects the last Visual area again in its mode, with the cursor at
+// the same end, however Visual mode ended. Checked with Vim, which also
+// adjusts the area for deleted lines.
+test.each([
+  ["abc|def", "vl<esc>0gvd", "abc|f"],
+  ["abc|def", "vh<esc>$gv<esc>", "ab|cdef"],
+  ["|abcd", "vly$gvd", "|cd"],
+  ["|abcd", "vlv$gvd", "|cd"],
+  ["|abcd", "vlcX<esc>$gvd", "|d"],
+  ["|a\nb\nc", "Vj>Ggvd", "|c"],
+  ["|abcd\nab\nx", "<C-v>j$<esc>Ggvd", "|\n\nx"],
+  ["|abcd", "vl<esc>$gvyP", "a|babcd"],
+  // Nothing to select, a count, or already in Visual mode: nothing happens.
+  ["|abc", "gvx", "|bc"],
+  ["ab|c", "v<esc>02gvx", "|bc"],
+  ["|abcd", "vl<esc>$vgvd", "ab|c"],
+  // Edits don't move the area; it's clamped onto the buffer and graphemes.
+  ["|ab\ncdef", "j$vh<esc>ggddgvd", "c|d"],
+  ["|ab", "lv<esc>02xie\u0301<esc>gv", "|e\u0301 -- visual"],
+  [`${paste}\nab|cdef`, "v<esc>ddgv", `|${paste} -- visual`],
+])("gv: %j + %j → %j", (before, keys, after) => {
+  expect(run(before, keys)).toBe(after);
+});
+
+// `gi` enters INSERT where INSERT or REPLACE mode last stopped, before Esc
+// stepped left, clamped onto the buffer and grapheme boundaries.
+test.each([
+  ["|", "ifoo<esc>0gi!<esc>", "foo|!"],
+  ["|abc def", "Rxy<esc>0gi!<esc>", "xy|!c def"],
+  ["abc\n|def", "A!<esc>ddgi?<esc>", "abc|?"],
+  [`${paste}\nab|cdef`, "i<esc>ddgix<esc>", `|x${paste}`],
+  ["|abc", "gix", "|bc"],
+  ["|abc", "ifoo<esc>03gix", "|ooabc"],
+])("gi: %j + %j → %j", (before, keys, after) => {
+  expect(run(before, keys)).toBe(after);
+});
+
 // Sentence objects: public Vim object-select semantics, checked with Vim.
 test.each([
   ["On|e. Two.", "dis", "| Two."],
