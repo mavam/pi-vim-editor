@@ -77,6 +77,7 @@ type Internals = {
   exitHistoryBrowsing(): void;
   cancelAutocomplete(): void;
   getPaddingX?(): number;
+  getVisualLayout?(width: number): { rows?: Segment[] };
   buildVisualLineMap?(width: number): Segment[];
   lastWidth?: number;
   scrollOffset?: number;
@@ -88,6 +89,18 @@ type Internals = {
     getPrimaryScrollView?(): { viewportHeight?: unknown } | undefined;
   };
 };
+
+/** Rows of the editor's wrapped layout, from the current or legacy Pi API. */
+function layoutRows(e: Internals, width: number): Segment[] | undefined {
+  if (typeof e.getVisualLayout === "function") {
+    const rows = e.getVisualLayout(width)?.rows;
+    if (Array.isArray(rows)) return rows;
+  }
+  if (typeof e.buildVisualLineMap === "function") {
+    return e.buildVisualLineMap(width) ?? [];
+  }
+  return undefined;
+}
 
 const METHODS = [
   "getText",
@@ -115,8 +128,11 @@ export function portFor(editor: object): Port | undefined {
     typeof e.undoStack.push === "function" &&
     METHODS.every((name) => typeof e[name] === "function");
   if (!compatible) return undefined;
+  const hasLayoutRows =
+    typeof e.getVisualLayout === "function" ||
+    typeof e.buildVisualLineMap === "function";
   const layout =
-    typeof e.buildVisualLineMap === "function" &&
+    hasLayoutRows &&
     typeof e.getPaddingX === "function" &&
     typeof e.lastWidth === "number" &&
     typeof e.scrollOffset === "number" &&
@@ -125,7 +141,7 @@ export function portFor(editor: object): Port | undefined {
           // Same padding clamp as Editor.render().
           const max = Math.max(0, Math.floor((width - 1) / 2));
           const padding = Math.min(e.getPaddingX?.() ?? 0, max);
-          const map = e.buildVisualLineMap?.(e.lastWidth ?? width) ?? [];
+          const map = layoutRows(e, e.lastWidth ?? width) ?? [];
           const top = e.scrollOffset ?? 0;
           const rows = map
             .slice(top, top + (e.renderedVisibleLineCount ?? 0))
@@ -140,10 +156,9 @@ export function portFor(editor: object): Port | undefined {
   // Pi wraps rows at `lastWidth`, its layout width from the last render, and
   // moves its own cursor up and down by the same map.
   const rows =
-    typeof e.buildVisualLineMap === "function" &&
-    typeof e.lastWidth === "number"
+    hasLayoutRows && typeof e.lastWidth === "number"
       ? (): Row[] =>
-          (e.buildVisualLineMap?.(e.lastWidth ?? 80) ?? []).map((s) => ({
+          (layoutRows(e, e.lastWidth ?? 80) ?? []).map((s) => ({
             line: s.logicalLine,
             start: s.startCol,
             length: s.length,

@@ -359,6 +359,34 @@ test.each(["bottom-right", "none"] as const)(
   },
 );
 
+test("reads the wrapped-row layout from Pi 1.10's buildVisualLineMap", () => {
+  const { editor } = setup();
+  editor.setText("foo bar");
+  editor.render(40);
+  const modern = (
+    editor as unknown as {
+      getVisualLayout?(width: number): {
+        rows: { logicalLine: number; startCol: number; length: number }[];
+      };
+    }
+  ).getVisualLayout;
+  const legacy =
+    typeof modern === "function"
+      ? new Proxy(editor, {
+          get(target, prop, receiver) {
+            if (prop === "getVisualLayout") return undefined;
+            if (prop === "buildVisualLineMap")
+              return (width: number) => modern.call(editor, width).rows;
+            const value = Reflect.get(target, prop, receiver);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        })
+      : editor;
+  const port = portFor(legacy);
+  expect(port?.rows?.()).toEqual([{ line: 0, start: 0, length: 7 }]);
+  expect(port?.layout?.(40).rows).toEqual([{ line: 0, start: 0, length: 7 }]);
+});
+
 test("copies readonly render output before highlighting Visual selections", () => {
   let rendered: readonly string[] = [];
   let snapshot: string[] = [];

@@ -92,9 +92,9 @@ scrolling, and keep its own cursor rendering intact.
 Visual selections, search matches, and lint-style markers all need to mark
 text in the prompt. Today an extension has to post-process `render()` output
 and map rows back to buffer columns through private members
-(`buildVisualLineMap`, `lastWidth`, `scrollOffset`,
-`renderedVisibleLineCount`), while working around the fake cursor's reverse
-video.
+(`getVisualLayout(width).rows` on Pi 1.11+, `buildVisualLineMap` before it,
+`lastWidth`, `scrollOffset`, `renderedVisibleLineCount`), while working around
+the fake cursor's reverse video.
 
 ## 5. Export `readClipboardText` from `pi-coding-agent`
 

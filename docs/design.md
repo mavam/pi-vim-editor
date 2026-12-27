@@ -321,10 +321,11 @@ Rules:
 
 Pi's editor can't highlight a range, so `render()` post-processes its output.
 `layout(width)` maps rendered rows back to buffer text after the original
-`render()` ran, using private members: `buildVisualLineMap(lastWidth)` gives
-each wrapped row's logical line and column span, `scrollOffset` and
-`renderedVisibleLineCount` give the visible slice, and `getPaddingX()` the left
-padding. Row `i` of that slice is rendered line `i + 1` (after the top border).
+`render()` ran, using private members: Pi 1.11+ `getVisualLayout(lastWidth).rows`
+(older Pi `buildVisualLineMap(lastWidth)`) gives each wrapped row's logical
+line and column span, `scrollOffset` and `renderedVisibleLineCount` give the
+visible slice, and `getPaddingX()` the left padding. Row `i` of that slice is
+rendered line `i + 1` (after the top border).
 
 That holds only for the rows Pi's `Editor.render()` returns. An editor that
 subclasses it, such as another extension's framed editor, may render Pi's
@@ -347,8 +348,9 @@ line in the selection shows one highlighted cell.
 Visual mode isn't supported and everything else keeps working.
 
 Screen motions read the same private members. `gj`, `g$`, and the other row
-motions use `port.rows()`: `buildVisualLineMap(lastWidth)`, the map Pi's own
-arrow keys move through. `lastWidth` is the width Pi wrapped at, so an editor
+motions use `port.rows()`: the same `getVisualLayout(lastWidth).rows` (or older
+`buildVisualLineMap(lastWidth)`) map Pi's own arrow keys move through.
+`lastWidth` is the width Pi wrapped at, so an editor
 that renders Pi's rows narrower still gets the right rows. Without those
 members, each line is one row.
 
