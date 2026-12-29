@@ -109,10 +109,15 @@ function segmentsOf(e: Internals): readonly Segment[] {
 /** Whether Pi's rows look as expected. Even an empty prompt has one. */
 function hasSegments(e: Internals): boolean {
   if (typeof e.lastWidth !== "number") return false;
-  const first: Partial<Segment> | undefined = segmentsOf(e)[0];
-  return [first?.logicalLine, first?.startCol, first?.length].every(
-    Number.isInteger,
-  );
+  try {
+    const first: Partial<Segment> | undefined = segmentsOf(e)[0];
+    return [first?.logicalLine, first?.startCol, first?.length].every(
+      Number.isInteger,
+    );
+  } catch {
+    // An editor may not be ready to wrap yet. Attaching must not fail on it.
+    return false;
+  }
 }
 
 const toRow = (s: Segment): Row => ({

@@ -820,17 +820,21 @@ test("fails closed on editors without the expected internals", () => {
   expect(capability(editor)).toBeUndefined();
 });
 
-test("refuses Visual mode if Pi's wrapped rows look different", () => {
+test.each([
+  ["look different", () => ({ rows: [{ line: 0 }] })],
+  [
+    "can't be read",
+    () => {
+      throw new Error("not ready");
+    },
+  ],
+])("leaves out what needs Pi's wrapped rows if they %s", (_, layout) => {
   class Changed extends CustomEditor {
-    getVisualLayout() {
-      return { rows: [{ line: 0 }] };
-    }
-    buildVisualLineMap() {
-      return [{ line: 0 }];
-    }
+    getVisualLayout = layout;
   }
-  const editor = new Changed(tui as never, theme as never, createKeybindings());
-  const port = portFor(editor);
+  const port = portFor(
+    new Changed(tui as never, theme as never, createKeybindings()),
+  );
   expect(port).toBeDefined();
   expect(port?.layout).toBeUndefined();
   expect(port?.rows).toBeUndefined();
