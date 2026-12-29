@@ -359,34 +359,6 @@ test.each(["bottom-right", "none"] as const)(
   },
 );
 
-test("reads the wrapped-row layout from Pi 1.10's buildVisualLineMap", () => {
-  const { editor } = setup();
-  editor.setText("foo bar");
-  editor.render(40);
-  const modern = (
-    editor as unknown as {
-      getVisualLayout?(width: number): {
-        rows: { logicalLine: number; startCol: number; length: number }[];
-      };
-    }
-  ).getVisualLayout;
-  const legacy =
-    typeof modern === "function"
-      ? new Proxy(editor, {
-          get(target, prop, receiver) {
-            if (prop === "getVisualLayout") return undefined;
-            if (prop === "buildVisualLineMap")
-              return (width: number) => modern.call(editor, width).rows;
-            const value = Reflect.get(target, prop, receiver);
-            return typeof value === "function" ? value.bind(target) : value;
-          },
-        })
-      : editor;
-  const port = portFor(legacy);
-  expect(port?.rows?.()).toEqual([{ line: 0, start: 0, length: 7 }]);
-  expect(port?.layout?.(40).rows).toEqual([{ line: 0, start: 0, length: 7 }]);
-});
-
 test("copies readonly render output before highlighting Visual selections", () => {
   let rendered: readonly string[] = [];
   let snapshot: string[] = [];
@@ -846,6 +818,23 @@ test("fails closed on editors without the expected internals", () => {
   expect(attach(editor, keybindings, shared)).toBe(false);
   expect(notes).toHaveLength(1);
   expect(capability(editor)).toBeUndefined();
+});
+
+test("refuses Visual mode if Pi's wrapped rows look different", () => {
+  class Changed extends CustomEditor {
+    getVisualLayout() {
+      return { rows: [{ line: 0 }] };
+    }
+    buildVisualLineMap() {
+      return [{ line: 0 }];
+    }
+  }
+  const editor = new Changed(tui as never, theme as never, createKeybindings());
+  const port = portFor(editor);
+  expect(port).toBeDefined();
+  expect(port?.layout).toBeUndefined();
+  expect(port?.rows).toBeUndefined();
+  expect(port?.view).toBeUndefined();
 });
 
 // Editors that rearrange Pi's rows after rendering them, as framing

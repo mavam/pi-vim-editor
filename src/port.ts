@@ -90,17 +90,36 @@ type Internals = {
   };
 };
 
-/** Rows of the editor's wrapped layout, from the current or legacy Pi API. */
-function layoutRows(e: Internals, width: number): Segment[] | undefined {
-  if (typeof e.getVisualLayout === "function") {
-    const rows = e.getVisualLayout(width)?.rows;
-    if (Array.isArray(rows)) return rows;
-  }
-  if (typeof e.buildVisualLineMap === "function") {
-    return e.buildVisualLineMap(width) ?? [];
-  }
-  return undefined;
+/**
+ * All rows as Pi wraps them at `lastWidth`, its layout width from the last
+ * render: `getVisualLayout()` since Pi 1.11, `buildVisualLineMap()` before.
+ * Pi caches and shares them, so never change them.
+ */
+function segmentsOf(e: Internals): readonly Segment[] {
+  const width = e.lastWidth ?? 80;
+  const segments =
+    typeof e.getVisualLayout === "function"
+      ? e.getVisualLayout(width)?.rows
+      : typeof e.buildVisualLineMap === "function"
+        ? e.buildVisualLineMap(width)
+        : undefined;
+  return Array.isArray(segments) ? segments : [];
 }
+
+/** Whether Pi's rows look as expected. Even an empty prompt has one. */
+function hasSegments(e: Internals): boolean {
+  if (typeof e.lastWidth !== "number") return false;
+  const first: Partial<Segment> | undefined = segmentsOf(e)[0];
+  return [first?.logicalLine, first?.startCol, first?.length].every(
+    Number.isInteger,
+  );
+}
+
+const toRow = (s: Segment): Row => ({
+  line: s.logicalLine,
+  start: s.startCol,
+  length: s.length,
+});
 
 const METHODS = [
   "getText",
@@ -128,42 +147,25 @@ export function portFor(editor: object): Port | undefined {
     typeof e.undoStack.push === "function" &&
     METHODS.every((name) => typeof e[name] === "function");
   if (!compatible) return undefined;
-  const hasLayoutRows =
-    typeof e.getVisualLayout === "function" ||
-    typeof e.buildVisualLineMap === "function";
+  const wraps = hasSegments(e);
   const layout =
-    hasLayoutRows &&
+    wraps &&
     typeof e.getPaddingX === "function" &&
-    typeof e.lastWidth === "number" &&
     typeof e.scrollOffset === "number" &&
     typeof e.renderedVisibleLineCount === "number"
       ? (width: number): Layout => {
           // Same padding clamp as Editor.render().
           const max = Math.max(0, Math.floor((width - 1) / 2));
           const padding = Math.min(e.getPaddingX?.() ?? 0, max);
-          const map = layoutRows(e, e.lastWidth ?? width) ?? [];
           const top = e.scrollOffset ?? 0;
-          const rows = map
+          const rows = segmentsOf(e)
             .slice(top, top + (e.renderedVisibleLineCount ?? 0))
-            .map((s) => ({
-              line: s.logicalLine,
-              start: s.startCol,
-              length: s.length,
-            }));
+            .map(toRow);
           return { padding, rows };
         }
       : undefined;
-  // Pi wraps rows at `lastWidth`, its layout width from the last render, and
-  // moves its own cursor up and down by the same map.
-  const rows =
-    hasLayoutRows && typeof e.lastWidth === "number"
-      ? (): Row[] =>
-          (layoutRows(e, e.lastWidth ?? 80) ?? []).map((s) => ({
-            line: s.logicalLine,
-            start: s.startCol,
-            length: s.length,
-          }))
-      : undefined;
+  // Pi moves its own cursor up and down by the same rows.
+  const rows = wraps ? (): Row[] => segmentsOf(e).map(toRow) : undefined;
   const view =
     rows &&
     typeof e.scrollOffset === "number" &&

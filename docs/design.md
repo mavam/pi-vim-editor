@@ -344,15 +344,15 @@ end of Pi's fake cursor), reverse video is re-applied, so the cursor cell blends
 into the selection; the terminal cursor still shows it if Pi uses one. An empty
 line in the selection shows one highlighted cell.
 
-`layout` is optional: if those members are missing, `v` and `V` notify that
-Visual mode isn't supported and everything else keeps working.
+`layout` is optional: if those members are missing or the rows look different,
+`v` and `V` notify that Visual mode isn't supported and everything else keeps
+working.
 
 Screen motions read the same private members. `gj`, `g$`, and the other row
-motions use `port.rows()`: the same `getVisualLayout(lastWidth).rows` (or older
-`buildVisualLineMap(lastWidth)`) map Pi's own arrow keys move through.
-`lastWidth` is the width Pi wrapped at, so an editor
-that renders Pi's rows narrower still gets the right rows. Without those
-members, each line is one row.
+motions use `port.rows()`: the same wrapped rows, which Pi's own arrow keys
+move through. `lastWidth` is the width Pi wrapped at, so an editor that renders
+Pi's rows narrower still gets the right rows. Without those members, each line
+is one row.
 
 `H`, `M`, and `L` need to know what's on screen, so they use `port.view()`
 only when the last render passed the same border check as the highlight;
@@ -676,7 +676,7 @@ Following the workspace rule: test documented behavior, about one test each.
 | Attach + port | Real `CustomEditor` with a stub TUI: text, cursor, undo depth, refused marker edits, Esc/autocomplete, submit → INSERT. |
 | Composition | A fake editor extension that wraps `getEditorComponent()` loaded before us; `embedWorkingStatus` and `setWorkingStatusIndicator` stay intact. |
 | Fail closed | Remove one private member → no attach, one notification. |
-| Host drift | CI runs on the pinned Pi devDependencies and, weekly, on `@latest`. Testing a Pi `main` checkout is a later addition. |
+| Host drift | CI runs on the pinned Pi devDependencies, the oldest version we support, and on `@latest`, also weekly. Testing a Pi `main` checkout is a later addition. |
 
 ## 10. Pitfalls from pi-vim history
 
