@@ -82,11 +82,7 @@ export type Shared = {
 };
 
 export type Position =
-  | "bottom-right"
-  | "bottom-left"
-  | "top-right"
-  | "top-left"
-  | "none";
+  "bottom-right" | "bottom-left" | "top-right" | "top-left" | "none";
 
 type Decoratable = {
   handleInput(data: string): void;

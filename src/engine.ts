@@ -42,12 +42,7 @@ export type Register = {
   width?: number;
 };
 export type Mode =
-  | "insert"
-  | "replace"
-  | "normal"
-  | "visual"
-  | "vline"
-  | "vblock";
+  "insert" | "replace" | "normal" | "visual" | "vline" | "vblock";
 export type Find = { key: string; arg: string };
 /** `word`: whole words only, like Vim's `\<word\>` from `*` and `#`. */
 type Search = { text: string; direction: 1 | -1; word?: boolean };

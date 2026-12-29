@@ -9,12 +9,7 @@ import { label, type Mode, type State } from "./engine.js";
 export const VIM_EDITOR = Symbol.for("pi-vim-editor");
 
 export type VimEditorMode =
-  | "insert"
-  | "normal"
-  | "visual"
-  | "visual-line"
-  | "visual-block"
-  | "replace";
+  "insert" | "normal" | "visual" | "visual-line" | "visual-block" | "replace";
 
 export type VimEditorStatus = Readonly<{
   mode: VimEditorMode;
