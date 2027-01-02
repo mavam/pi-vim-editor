@@ -1,0 +1,20 @@
+.mode {
+  color: var(--semantic-color-text-secondary);
+  font-family: var(--semantic-typography-code-primary-font-family);
+  white-space: nowrap;
+}
+
+/* The block cursor stands in for the browser's thin one. */
+[data-vim-block] {
+  caret-color: transparent;
+}
+
+::highlight(vim-selection) {
+  background-color: Highlight;
+  color: HighlightText;
+}
+
+::highlight(vim-cursor) {
+  background-color: var(--semantic-color-text-primary);
+  color: var(--semantic-color-background-primary, Canvas);
+}

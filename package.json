@@ -5,6 +5,7 @@
   "type": "module",
   "files": [
     "src",
+    "roam",
     "README.md",
     "LICENSE"
   ],
@@ -13,7 +14,8 @@
     "pi-extension",
     "coding-agent",
     "vim",
-    "modal-editing"
+    "modal-editing",
+    "pi-roam-plugin"
   ],
   "author": "Matthias Vallentin",
   "license": "MIT",
@@ -33,29 +35,47 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "format": "bunx @biomejs/biome format --write src tests demo/provider.ts",
-    "format:check": "bunx @biomejs/biome format src tests demo/provider.ts",
-    "lint": "bunx @biomejs/biome lint src tests demo/provider.ts",
-    "lint:fix": "bunx @biomejs/biome lint --write src tests demo/provider.ts",
-    "biome:check": "bunx @biomejs/biome check src tests demo/provider.ts",
-    "typecheck": "tsc --noEmit",
+    "format": "bunx @biomejs/biome format --write src roam tests demo/provider.ts",
+    "format:check": "bunx @biomejs/biome format src roam tests demo/provider.ts",
+    "lint": "bunx @biomejs/biome lint src roam tests demo/provider.ts",
+    "lint:fix": "bunx @biomejs/biome lint --write src roam tests demo/provider.ts",
+    "biome:check": "bunx @biomejs/biome check src roam tests demo/provider.ts",
+    "typecheck": "tsc --noEmit && tsc -p roam",
     "test": "bun test",
     "check": "bun run typecheck && bun run test && bun run biome:check"
   },
   "devDependencies": {
     "@earendil-works/pi-ai": "^1.8.0",
     "@earendil-works/pi-coding-agent": "^1.8.0",
+    "@earendil-works/pi-roam": "1.12.0",
     "@earendil-works/pi-tui": "^1.8.0",
     "@types/node": "^24.3.0",
     "typescript": "^5.9.2"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "^1.8.0",
+    "@earendil-works/pi-roam": "^1.12.0",
     "@earendil-works/pi-tui": "^1.8.0"
   },
   "pi": {
     "extensions": [
       "./src/index.ts"
     ]
+  },
+  "chord": {
+    "plugins": [
+      "roam"
+    ]
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@earendil-works/pi-roam": {
+      "optional": true
+    },
+    "@earendil-works/pi-tui": {
+      "optional": true
+    }
   }
 }

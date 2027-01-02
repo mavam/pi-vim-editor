@@ -27,6 +27,11 @@ jobs:
     with:
       intro: ${{ inputs.intro }}
       title: ${{ inputs.title }}
+      # Pi Roam wants the plugin's version to equal the package's.
+      post-create: |
+        jq --arg version "$(jq -r .version package.json)" \
+          '.version = $version' roam/plugin.json > plugin.json.new
+        mv plugin.json.new roam/plugin.json
 
   publish:
     name: Publish package to npm

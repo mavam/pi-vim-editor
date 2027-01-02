@@ -151,6 +151,9 @@ the engine and never each other, so one can go without touching the rest.
 The engine imports only its own files, which the linter checks, so that it
 also runs in a browser.
 
+The Pi Roam plugin in `roam/` is such a host outside `src/`; see
+[`roam.md`](roam.md).
+
 Split files when one grows past a few hundred lines, not before.
 
 The engine is a pure function over a snapshot:
