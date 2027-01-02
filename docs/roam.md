@@ -30,6 +30,9 @@ roam/
   treat it as a character and a yanked one can be put back as a chip.
 - **Cursor and selection.** NORMAL's block cursor and Visual selections are
   CSS custom highlights, which leave the field's DOM alone.
+- **Desktop only.** On touch devices the plugin adds nothing to the page. It
+  asks the same query as Pi Roam's composer, `(pointer: coarse)`, not the
+  window's width, so a narrow window on a desktop keeps Vim.
 - **Esc.** An open mention list gets it first. In NORMAL mode with nothing
   pending, it goes to Pi Roam, which stops the agent.
 

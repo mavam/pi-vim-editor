@@ -14,4 +14,4 @@ pi-roam plugin install npm:pi-vim-editor
 
 Press `Esc` for NORMAL mode, then use motions, operators, text objects, search, and Visual mode as in Pi. Mentions and files count as single characters, so `dw` deletes one and `p` puts it back. Each command is one undo step.
 
-The plugin is experimental. Some keys still only work in Pi, such as `.`, `R`, and Visual block mode.
+The plugin is for desktops only and adds nothing on phones and tablets. It's experimental: some keys still only work in Pi, such as `.`, `R`, and Visual block mode.

@@ -37,7 +37,7 @@ pi-roam plugin install npm:pi-vim-editor
 ```
 
 It covers NORMAL and Visual mode, and treats mentions and files as single
-characters. Some keys are still missing, such as `.` and `R`; see
+characters. It's for desktops only: phones and tablets don't show it. Some keys are still missing, such as `.` and `R`; see
 [docs/roam.md](https://github.com/mavam/pi-vim-editor/blob/main/docs/roam.md).
 
 ## ✨ Usage
