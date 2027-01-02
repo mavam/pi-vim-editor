@@ -52,8 +52,9 @@ import {
   untype,
 } from "../engine/engine.js";
 import { markers, remark } from "../engine/text.js";
+import type { VimEditorStatus } from "../status.js";
+import { publish, statusOf, VIM_EDITOR } from "../status.js";
 import { type Layout, portFor } from "./port.js";
-import { publish, statusOf, VIM_EDITOR } from "./status.js";
 
 /** State shared by all decorated editors of one extension instance. */
 export type Shared = {
@@ -79,6 +80,10 @@ export type Shared = {
   position: Position;
   /** Color the mode label: muted in INSERT, accent otherwise. */
   paint(insert: boolean, text: string): string;
+  /** Active transcript copy mode, if any, supplied by the extension entry. */
+  copyMode?: { status(): VimEditorStatus | undefined };
+  /** Fold the transcript, shared with the transcript host. */
+  fold?(action: "open" | "close" | "toggle", all: boolean): void;
 };
 
 export type Position =
@@ -270,6 +275,8 @@ export function attach(
       "warning",
     );
   };
+
+  shared.fold = fold;
 
   const run = (effects: readonly Effect[]) => {
     for (const effect of effects) {
@@ -855,8 +862,9 @@ export function attach(
   const decorate = (line: string, left: boolean) => {
     const color = target.borderColor;
     if (!color) return line;
-    const insert = state.mode === "insert" && !state.keys.length;
-    const text = shared.paint(insert, ` ${label(state)} `);
+    const copy = shared.copyMode?.status();
+    const insert = !copy && state.mode === "insert" && !state.keys.length;
+    const text = shared.paint(insert, ` ${copy?.label ?? label(state)} `);
     return labeled(line, color, text, left);
   };
   target.renderTopBorder = (width: number, hidden: number) => {
@@ -875,11 +883,12 @@ export function attach(
     borders.bottom = { width, line };
     return line;
   };
-  publish(editor, () => statusOf(current()));
+  publish(editor, () => shared.copyMode?.status() ?? statusOf(current()));
   // Every closure above reads these bindings, so they all follow the host.
   Object.defineProperty(editor, HOST, {
     value: (host: Host) => {
       ({ keybindings, shared, renderCursor, redraw } = host);
+      shared.fold = fold;
       generation++;
     },
     configurable: true,

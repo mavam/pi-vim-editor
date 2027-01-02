@@ -1895,15 +1895,20 @@ function execute(
 /** Vim: `cw` on a word changes to the end of the word, like `ce`. */
 function changeWord(buf: Buffer, motion: Motion): Range | undefined {
   const big = motion.key === "W";
-  const cells = cellsOf(buf, big);
-  let i = indexOf(cells, buf.cursor);
-  if (cells[i].cls === 0 || cells[i].cls === "nl") {
+  const walk = wordWalk(buf, big);
+  let pos = wordCursorPos(walk, buf.cursor);
+  const initial = wordCellAt(walk, pos);
+  if (initial.cls === 0 || initial.cls === "nl") {
     const resolved = resolve(motion, buf, true);
     return resolved && toRange(buf, resolved.to, resolved.kind);
   }
-  for (let k = 0; k < (motion.count ?? 1); k++)
-    if (k > 0 || cells[i + 1]?.cls === cells[i].cls) i = wordEnd(cells, i);
-  return toRange(buf, at(cells[i]), "inclusive");
+  for (let k = 0; k < (motion.count ?? 1); k++) {
+    const current = wordCellAt(walk, pos);
+    const after = wordCellAt(walk, wordNext(walk, pos));
+    if (k > 0 || after.cls === current.cls) pos = wordEnd(walk, pos);
+  }
+  const cell = wordCellAt(walk, pos);
+  return toRange(buf, { line: cell.line, col: cell.start }, "inclusive");
 }
 
 function edit(
@@ -2282,75 +2287,164 @@ function replace(
 
 // --- Motions ---------------------------------------------------------------
 
-type Cell = Span & { line: number; cls: Class | "nl"; empty: boolean };
+type WordPos = { line: number; index: number };
+type WordCell = {
+  line: number;
+  index: number;
+  start: number;
+  end: number;
+  cls: Class | "nl";
+  empty: boolean;
+};
+type WordLine = { spans: Span[]; classes: Class[] };
+type WordWalk = {
+  lines: readonly string[];
+  big: boolean;
+  pastes?: ReadonlySet<number>;
+  cache: Map<number, WordLine>;
+};
 
-/**
- * Every cluster in the buffer, plus one end-of-line cell per line. With
- * `big`, all non-blank clusters share a class (Vim's WORD).
- */
-function cellsOf(buf: Buffer, big: boolean): Cell[] {
-  const cells: Cell[] = [];
-  buf.lines.forEach((text, line) => {
-    const spans = clusters(text, buf.pastes);
-    for (const span of spans) {
-      const cls = classify(text.slice(span.start, span.end));
-      const merged = big && cls !== 0 ? 2 : cls;
-      cells.push({ ...span, line, cls: merged, empty: false });
-    }
-    const end = text.length;
-    cells.push({ start: end, end, line, cls: "nl", empty: !spans.length });
+/** Lazy view of the cluster stream: only lines a motion touches are classified. */
+function wordWalk(buf: Buffer, big: boolean): WordWalk {
+  return { lines: buf.lines, big, pastes: buf.pastes, cache: new Map() };
+}
+
+function wordLine(walk: WordWalk, line: number): WordLine {
+  let entry = walk.cache.get(line);
+  if (entry) return entry;
+  const text = walk.lines[line] ?? "";
+  const spans = clusters(text, walk.pastes);
+  const classes = spans.map((span) => {
+    const cls = classify(text.slice(span.start, span.end));
+    return walk.big && cls !== 0 ? 2 : cls;
   });
-  return cells;
+  entry = { spans, classes };
+  walk.cache.set(line, entry);
+  return entry;
 }
 
-function indexOf(cells: Cell[], pos: Pos): number {
-  const i = cells.findIndex(
-    (c) => c.line === pos.line && (pos.col < c.end || c.cls === "nl"),
-  );
-  return i === -1 ? cells.length - 1 : i;
+function wordCellAt(walk: WordWalk, pos: WordPos): WordCell {
+  const text = walk.lines[pos.line] ?? "";
+  const info = wordLine(walk, pos.line);
+  if (pos.index >= info.spans.length) {
+    return {
+      line: pos.line,
+      index: info.spans.length,
+      start: text.length,
+      end: text.length,
+      cls: "nl",
+      empty: info.spans.length === 0,
+    };
+  }
+  const span = info.spans[pos.index];
+  return {
+    line: pos.line,
+    index: pos.index,
+    start: span.start,
+    end: span.end,
+    cls: info.classes[pos.index],
+    empty: false,
+  };
 }
 
-const at = (cell: Cell): Pos => ({ line: cell.line, col: cell.start });
-const skippable = (cell: Cell) =>
+function wordCursorPos(walk: WordWalk, cursor: Pos): WordPos {
+  if (walk.lines.length === 0) return { line: 0, index: 0 };
+  const line = Math.max(0, Math.min(walk.lines.length - 1, cursor.line));
+  const info = wordLine(walk, line);
+  const index = info.spans.findIndex((span) => cursor.col < span.end);
+  return { line, index: index === -1 ? info.spans.length : index };
+}
+
+const sameWordPos = (a: WordPos, b: WordPos) =>
+  a.line === b.line && a.index === b.index;
+
+function wordLast(walk: WordWalk): WordPos {
+  const line = Math.max(0, walk.lines.length - 1);
+  return { line, index: wordLine(walk, line).spans.length };
+}
+
+function wordIsFirst(pos: WordPos): boolean {
+  return pos.line === 0 && pos.index === 0;
+}
+
+function wordNext(walk: WordWalk, pos: WordPos): WordPos {
+  const info = wordLine(walk, pos.line);
+  if (pos.index < info.spans.length)
+    return { line: pos.line, index: pos.index + 1 };
+  if (pos.line + 1 < walk.lines.length) return { line: pos.line + 1, index: 0 };
+  return pos;
+}
+
+function wordPrev(walk: WordWalk, pos: WordPos): WordPos {
+  if (pos.index > 0) return { line: pos.line, index: pos.index - 1 };
+  if (pos.line > 0) {
+    const line = pos.line - 1;
+    return { line, index: wordLine(walk, line).spans.length };
+  }
+  return pos;
+}
+
+const wordSkippable = (cell: WordCell) =>
   cell.cls === 0 || (cell.cls === "nl" && !cell.empty);
 
-function wordForward(cells: Cell[], i: number): number {
-  const last = cells.length - 1;
-  const { cls } = cells[i];
-  if (cls !== 0 && cls !== "nl") while (i < last && cells[i].cls === cls) i++;
-  else if (cls === "nl" && i < last) i++;
-  while (i < last && skippable(cells[i])) i++;
-  return i;
+function wordForward(walk: WordWalk, pos: WordPos): WordPos {
+  const last = wordLast(walk);
+  const { cls } = wordCellAt(walk, pos);
+  let p = pos;
+  if (cls !== 0 && cls !== "nl")
+    while (!sameWordPos(p, last) && wordCellAt(walk, p).cls === cls)
+      p = wordNext(walk, p);
+  else if (cls === "nl" && !sameWordPos(p, last)) p = wordNext(walk, p);
+  while (!sameWordPos(p, last) && wordSkippable(wordCellAt(walk, p)))
+    p = wordNext(walk, p);
+  return p;
 }
 
-function wordBackward(cells: Cell[], i: number): number {
-  if (i === 0) return 0;
-  i--;
-  while (i > 0 && skippable(cells[i])) i--;
-  const { cls } = cells[i];
-  if (cls === "nl") return i;
-  while (i > 0 && cells[i - 1].cls === cls) i--;
-  return i;
+function wordBackward(walk: WordWalk, pos: WordPos): WordPos {
+  if (wordIsFirst(pos)) return pos;
+  let p = wordPrev(walk, pos);
+  while (!wordIsFirst(p) && wordSkippable(wordCellAt(walk, p)))
+    p = wordPrev(walk, p);
+  const { cls } = wordCellAt(walk, p);
+  if (cls === "nl") return p;
+  while (!wordIsFirst(p) && wordCellAt(walk, wordPrev(walk, p)).cls === cls)
+    p = wordPrev(walk, p);
+  return p;
 }
 
-function wordEnd(cells: Cell[], i: number): number {
-  const last = cells.length - 1;
-  if (i < last) i++;
-  while (i < last && (cells[i].cls === 0 || cells[i].cls === "nl")) i++;
-  const { cls } = cells[i];
-  while (cls !== "nl" && i < last && cells[i + 1].cls === cls) i++;
-  return i;
+function wordEnd(walk: WordWalk, pos: WordPos): WordPos {
+  const last = wordLast(walk);
+  let p = pos;
+  if (!sameWordPos(p, last)) p = wordNext(walk, p);
+  while (
+    !sameWordPos(p, last) &&
+    (wordCellAt(walk, p).cls === 0 || wordCellAt(walk, p).cls === "nl")
+  )
+    p = wordNext(walk, p);
+  const { cls } = wordCellAt(walk, p);
+  while (
+    cls !== "nl" &&
+    !sameWordPos(p, last) &&
+    wordCellAt(walk, wordNext(walk, p)).cls === cls
+  )
+    p = wordNext(walk, p);
+  return p;
 }
 
 /** Vim `ge`: back to the end of the previous word. */
-function wordEndBackward(cells: Cell[], i: number): number {
-  const { cls } = cells[i];
-  if (cls !== 0 && cls !== "nl") {
-    while (i > 0 && cells[i].cls === cls) i--;
-    if (cells[i].cls === cls) return i;
-  } else if (i > 0) i--;
-  while (i > 0 && skippable(cells[i])) i--;
-  return i;
+function wordEndBackward(walk: WordWalk, pos: WordPos): WordPos {
+  const startCls = wordCellAt(walk, pos).cls;
+  let p = pos;
+  if (startCls !== 0 && startCls !== "nl") {
+    while (!wordIsFirst(p) && wordCellAt(walk, p).cls === startCls)
+      p = wordPrev(walk, p);
+    if (wordCellAt(walk, p).cls === startCls) return p;
+  } else if (!wordIsFirst(p)) {
+    p = wordPrev(walk, p);
+  }
+  while (!wordIsFirst(p) && wordSkippable(wordCellAt(walk, p)))
+    p = wordPrev(walk, p);
+  return p;
 }
 
 const BRACKETS: Record<string, [string, number]> = {
@@ -2440,42 +2534,45 @@ function resolve(
     case "W":
     case "B":
     case "E": {
-      const cells = cellsOf(buf, BIG.has(motion.key));
-      let i = indexOf(cells, cursor);
-      let previous = i;
+      const walk = wordWalk(buf, BIG.has(motion.key));
+      const start = wordCursorPos(walk, cursor);
+      let pos = start;
+      let previous = start;
       for (let k = 0; k < n; k++) {
-        previous = i;
-        if (key === "w") i = wordForward(cells, i);
-        else if (key === "b") i = wordBackward(cells, i);
-        else i = wordEnd(cells, i);
+        previous = pos;
+        if (key === "w") pos = wordForward(walk, pos);
+        else if (key === "b") pos = wordBackward(walk, pos);
+        else pos = wordEnd(walk, pos);
       }
       // `b` at the start of the buffer fails, so `db` and `cb` do nothing.
-      if (key === "b" && i === indexOf(cells, cursor)) return undefined;
+      if (key === "b" && sameWordPos(pos, start)) return undefined;
+      const previousCell = wordCellAt(walk, previous);
+      const cell = wordCellAt(walk, pos);
       // Vim: an operator's `w` stops at the end of the line of its last word.
-      const from = cells[previous].line;
       if (
         operator &&
         key === "w" &&
-        cells[i].line > from &&
-        !cells[previous].empty
+        cell.line > previousCell.line &&
+        !previousCell.empty
       )
         return {
-          to: { line: from, col: lines[from].length },
+          to: { line: previousCell.line, col: lines[previousCell.line].length },
           kind: "exclusive",
         };
       return {
-        to: at(cells[i]),
+        to: { line: cell.line, col: cell.start },
         kind: key === "e" ? "inclusive" : "exclusive",
       };
     }
     case "ge":
     case "gE": {
-      const cells = cellsOf(buf, motion.key === "gE");
-      const start = indexOf(cells, cursor);
-      let i = start;
-      for (let k = 0; k < n; k++) i = wordEndBackward(cells, i);
-      if (i === start) return undefined;
-      return { to: at(cells[i]), kind: "inclusive" };
+      const walk = wordWalk(buf, motion.key === "gE");
+      const start = wordCursorPos(walk, cursor);
+      let pos = start;
+      for (let k = 0; k < n; k++) pos = wordEndBackward(walk, pos);
+      if (sameWordPos(pos, start)) return undefined;
+      const cell = wordCellAt(walk, pos);
+      return { to: { line: cell.line, col: cell.start }, kind: "inclusive" };
     }
     case "(":
     case ")": {

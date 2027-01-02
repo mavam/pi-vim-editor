@@ -39,7 +39,15 @@ A decorated editor publishes a read-only capability under
 
 ```ts
 const vim = (editor as Record<symbol, unknown>)[Symbol.for("pi-vim-editor")] as
-  | { version: 1; status(): { mode: string; pending: string; label: string } }
+  | {
+      version: 1;
+      status(): {
+        mode: string;
+        pending: string;
+        label: string;
+        copyMode?: true;
+      };
+    }
   | undefined;
 
 if (vim?.version === 1) {
@@ -55,7 +63,8 @@ object on every call:
 | --- | --- |
 | `mode` | `insert`, `normal`, `visual`, `visual-line`, `visual-block`, or `replace` |
 | `pending` | An unfinished command or search query, such as `2d`, `ci`, `"+`, `:q`, or `/text`; otherwise `""` |
-| `label` | The text of pi-vim-editor's own label: `pending` if it isn't empty, otherwise the mode name, such as `NORMAL` or `VISUAL LINE` |
+| `label` | The text of pi-vim-editor's own label: `pending` if it isn't empty, otherwise the mode name, such as `NORMAL` or `VISUAL LINE`; copy mode uses `COPY MODE · …` |
+| `copyMode` | Present and `true` while read-only transcript copy mode owns the mode; omitted in prompt editing |
 
 The label is plain text without styling and stays available with
 `vimEditor.indicator: "none"`. pi-vim-editor's own border mutes
@@ -73,7 +82,9 @@ The package also exports the TypeScript types `VimEditorCapability`,
 - Look up the capability on the editor you decorate or wrap. If you wrap the
   editor in another object, read it from the inner editor.
 - Each editor instance has its own status. A new editor starts in `insert`.
-  After a submit, the status is back in `insert`.
+  After a submit, the status is back in `insert`. While copy mode is active,
+  `status()` reports the copy-mode mode with `copyMode: true` and its
+  `COPY MODE · …` label; exiting returns to the prompt mode.
 - If pi-vim-editor can't decorate an editor, for example on an unsupported Pi
   version, the editor has no capability.
 

@@ -90,9 +90,8 @@ export function screenMotion(
   key: string,
   count: number,
 ): { to: Pos; complete: boolean } | undefined {
-  const rows =
-    buf.rows?.() ??
-    buf.lines.map((l, line) => ({ line, start: 0, length: l.length }));
+  if (!buf.rows) return lineScreenMotion(buf, key, count);
+  const rows = buf.rows();
   const stops = stopsOf(buf, rows);
   if (!stops.length) return undefined;
   const at = stopAt(stops, buf.cursor);
@@ -136,6 +135,98 @@ export function screenMotion(
             : // Vim's middle: the first of two, the third of five.
               Math.floor((visible.length + 1) / 2) - 1;
       return { to: firstNonBlank(buf, visible[i]), complete: true };
+    }
+  }
+  return undefined;
+}
+
+/** Fast path when each logical line is one screen row (e.g. transcript rows). */
+function lineScreenMotion(
+  buf: Buffer,
+  key: string,
+  count: number,
+): { to: Pos; complete: boolean } | undefined {
+  const lines = buf.lines;
+  if (!lines.length) return undefined;
+  const measure = buf.measure ?? width;
+  const cache = new Map<number, Cell[]>();
+  const cellsOfLine = (line: number): Cell[] => {
+    const cached = cache.get(line);
+    if (cached) return cached;
+    const text = lines[line] ?? "";
+    let v = 0;
+    const cells = clusters(text, buf.pastes).map((span) => {
+      const w = measure(text.slice(span.start, span.end));
+      const cell = { span, v, w };
+      v += w;
+      return cell;
+    });
+    cache.set(line, cells);
+    return cells;
+  };
+  const firstNonBlankAt = (line: number): Pos => {
+    const text = lines[line] ?? "";
+    const cells = cellsOfLine(line);
+    const cell =
+      cells.find(
+        ({ span }) => !/^\s+$/.test(text.slice(span.start, span.end)),
+      ) ?? cells.at(-1);
+    return { line, col: cell?.span.start ?? 0 };
+  };
+  const cursorLine = Math.max(0, Math.min(lines.length - 1, buf.cursor.line));
+  switch (key) {
+    case "gj":
+    case "gk": {
+      const wanted = cursorLine + (key === "gj" ? count : -count);
+      const target = Math.max(0, Math.min(lines.length - 1, wanted));
+      if (target === cursorLine) return undefined;
+      const here = cellsOfLine(cursorLine);
+      const v = here.find((c) => c.span.start === buf.cursor.col)?.v ?? 0;
+      const to = cellsOfLine(target);
+      const cell = to.find((c) => v < c.v + c.w) ?? to.at(-1);
+      return {
+        to: { line: target, col: cell?.span.start ?? 0 },
+        complete: target === wanted,
+      };
+    }
+    case "g0":
+      return {
+        to: {
+          line: cursorLine,
+          col: cellsOfLine(cursorLine)[0]?.span.start ?? 0,
+        },
+        complete: true,
+      };
+    case "g^":
+      return { to: firstNonBlankAt(cursorLine), complete: true };
+    case "g$": {
+      const target = Math.min(lines.length - 1, cursorLine + count - 1);
+      const cells = cellsOfLine(target);
+      return {
+        to: { line: target, col: cells.at(-1)?.span.start ?? 0 },
+        complete: true,
+      };
+    }
+    case "H":
+    case "M":
+    case "L": {
+      const view = buf.view?.();
+      if (!view) return undefined;
+      const top = Math.max(0, Math.min(lines.length, Math.floor(view.top)));
+      const end = Math.max(
+        top,
+        Math.min(lines.length, Math.floor(view.top + view.height)),
+      );
+      const visibleCount = end - top;
+      if (!visibleCount) return undefined;
+      const n = Math.min(count, visibleCount) - 1;
+      const offset =
+        key === "H"
+          ? n
+          : key === "L"
+            ? visibleCount - 1 - n
+            : Math.floor((visibleCount + 1) / 2) - 1;
+      return { to: firstNonBlankAt(top + offset), complete: true };
     }
   }
   return undefined;

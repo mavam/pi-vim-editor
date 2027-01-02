@@ -132,6 +132,7 @@ don't patch it and notify once.
 src/
 ├── index.ts          # Pi entry: session_start/shutdown wiring (§3.1)
 ├── clipboard.ts      # system clipboard (§8)
+├── status.ts         # read-only status capability for the editor
 ├── engine/           # PURE: no imports from Pi, Node, or the DOM
 │   ├── engine.ts     # key → effects; parser, motions, objects
 │   ├── sentence.ts   # sentence motions and objects
@@ -139,11 +140,16 @@ src/
 │   ├── reflow.ts     # manual whole-line prose wrapping and cursor tracking
 │   ├── screen.ts     # screen-row motions over wrapped rows
 │   └── text.ts       # graphemes, word classes, paste-marker spans
-└── prompt/           # Pi's prompt editor
-    ├── attach.ts     # instance patching: input routing (§5), mode label (§7)
-    ├── cursor.ts     # opt-in hardware cursor shape and lifecycle (§7)
-    ├── status.ts     # read-only status for other extensions (§7.1)
-    └── port.ts       # editor capability adapter (§6)
+├── prompt/           # Pi's prompt editor
+│   ├── attach.ts     # instance patching: input routing (§5), mode label (§7)
+│   ├── cursor.ts     # opt-in hardware cursor shape and lifecycle (§7)
+│   └── port.ts       # editor capability adapter (§6)
+└── transcript/       # Pi's fullscreen transcript copy mode
+    ├── attach.ts     # raw input, TUI capture, selection hook, cleanup
+    ├── copy-mode.ts  # modal controller over the pure engine
+    ├── decorate.ts   # transcript selection and cursor decoration
+    ├── config.ts     # vimEditor.copyModeBind parser
+    └── port.ts       # validated fullscreen transcript adapter
 ```
 
 Each place that takes Vim keys is a host with a folder of its own. Hosts use
@@ -518,12 +524,15 @@ Extensions that frame the editor themselves can drop Pi's border rows and
 the label with them. `status.ts` publishes a frozen capability on the
 decorated instance under `Symbol.for("pi-vim-editor")`:
 `{ version: 1, status() }`, where `status()` returns
-`{ mode, pending, label }`. `label` is the text the border would show, even
-when `vimEditor.indicator` is `none`.
-`status()` computes it on every call, after the same reconciliation `render()`
-does, so it never reports a Visual mode that changed text already ended. It
-doesn't depend on the border methods, which keep their behavior. The
-capability lives as long as the decoration, which has no `detach()`.
+`{ mode, pending, label, copyMode? }`. `label` is the text the border would
+show, even when `vimEditor.indicator` is `none`. While transcript copy mode is
+active, `status()` reports its engine mode with `copyMode: true` and a
+`COPY MODE · …` label, reusing the same border label and status path; exiting
+restores the prompt status. `status()` computes it on every call, after the
+same reconciliation `render()` does, so it never reports a Visual mode that
+changed text already ended. It doesn't depend on the border methods, which
+keep their behavior. The capability lives as long as the decoration, which
+has no `detach()`.
 User-facing contract: [`integration.md`](integration.md).
 
 NORMAL clamps the cursor onto a character. By default, the cursor remains

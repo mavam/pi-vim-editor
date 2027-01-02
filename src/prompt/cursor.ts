@@ -1,13 +1,15 @@
 import { CURSOR_MARKER, type TUI } from "@earendil-works/pi-tui";
 import type { Mode } from "../engine/engine.js";
 
+export type CursorMode = Mode | "copy";
+
 export type Cursor = {
-  render(mode: Mode, lines: readonly string[]): void;
+  render(mode: CursorMode, lines: readonly string[], marked?: boolean): void;
   dispose(): void;
 };
 
 /** The DECSCUSR parameter for every mode. */
-export type CursorShapes = Readonly<Record<Mode, number>>;
+export type CursorShapes = Readonly<Record<CursorMode, number>>;
 
 /** DECSCUSR parameters by name; `reset` is the terminal's default. */
 const STYLES: Readonly<Record<string, number>> = {
@@ -21,11 +23,12 @@ const STYLES: Readonly<Record<string, number>> = {
 };
 
 /** User-facing keys; `visual` covers all three Visual modes. */
-const KEYS: Readonly<Record<string, readonly Mode[]>> = {
+const KEYS: Readonly<Record<string, readonly CursorMode[]>> = {
   insert: ["insert"],
   normal: ["normal"],
   visual: ["visual", "vline", "vblock"],
   replace: ["replace"],
+  copy: ["copy"],
 };
 
 const DEFAULTS: CursorShapes = {
@@ -35,6 +38,7 @@ const DEFAULTS: CursorShapes = {
   vline: 2,
   vblock: 2,
   replace: 4,
+  copy: 2,
 };
 
 /**
@@ -125,12 +129,12 @@ export function cursorFor(
   terminal.stop = wrappedStop;
 
   return {
-    render(mode, lines) {
+    render(mode, lines, marked) {
       if (disposed || !running) return;
       if (
         !get() ||
         !tui.getShowHardwareCursor() ||
-        !lines.some((line) => line.includes(CURSOR_MARKER))
+        !(marked ?? lines.some((line) => line.includes(CURSOR_MARKER)))
       ) {
         reset();
         return;

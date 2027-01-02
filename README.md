@@ -36,6 +36,15 @@ or `Ctrl-V` start Visual mode. Press `Esc` again in NORMAL mode to interrupt
 the agent, as usual. By default, the current mode shows in a corner of the
 editor border.
 
+In Pi's fullscreen TUI, `Alt-V` (configurable with `vimEditor.copyModeBind`)
+enters read-only copy mode over the transcript. It uses the same Vim engine,
+modes, motions, operators, and search as the prompt. The arrow keys move like
+`h`, `j`, `k`, and `l`; `y` yanks text into the shared unnamed register and
+clipboard, so `p` in the prompt pastes it. `q`, `Esc`, or `Ctrl-C` exits. The
+border label reads `COPY MODE · …` in the configured `vimEditor.indicator`
+corner, and the status capability reports copy mode with `copyMode: true`.
+Copy mode requires fullscreen mode and the transcript is never edited.
+
 Usually, load pi-vim-editor after extensions that customize the editor. For
 framing extensions, order also affects Visual highlighting and `H`/`M`/`L`:
 these are disabled if the editor pi-vim-editor decorates has already
@@ -52,6 +61,16 @@ starts Visual block mode instead of pasting an image, `Ctrl-R`, which redoes,
 `Ctrl-D`, `Ctrl-U`, `Ctrl-F`, and `Ctrl-B`, which scroll the transcript
 instead of editing, and `Ctrl-]`. While a search query is open, its keys stay
 with search instead of Pi (see **Literal prompt search**).
+
+**Copy mode**
+
+In fullscreen mode, the entry binding from `vimEditor.copyModeBind` (default
+`Alt-V`) enters read-only transcript copy mode. NORMAL/Visual motions, counts,
+text objects, literal search, arrow keys (`←/→/↑/↓` as `h/l/k/j`), scrolling,
+and folding work as for the prompt; edits, paste, undo, redo, repeat, and quit
+commands are refused with a notice. `y` and Visual `y` yank to the shared
+register and clipboard while staying in copy mode. `Esc` cancels a pending
+command, Visual mode, or exits from NORMAL; `q` or `Ctrl-C` exits.
 
 **Modes and Esc**
 
@@ -282,6 +301,16 @@ published npm release may not yet include its latest features.
 
 ## ⚙️ Configuration
 
+Choose the copy-mode entry binding in Pi's `settings.json`:
+
+```json
+{ "vimEditor": { "copyModeBind": "alt+v" } }
+```
+
+The default is `alt+v`. A string or an array of key strings is accepted; an
+empty array (`[]`) disables copy mode entry, and an invalid value warns and
+falls back to the default. Settings are read when a session starts.
+
 Set the manual prose wrapping width in Pi’s `settings.json`:
 
 ```json
@@ -328,9 +357,10 @@ To also show the mode through the cursor shape, enable both settings:
 ```
 
 `cursorShape` defaults to `false`. When enabled, INSERT uses a steady bar,
-NORMAL and Visual modes a steady block, and REPLACE a steady underline. Pi
-still controls cursor visibility; with its hardware cursor hidden, the
-software cursor stays unchanged.
+NORMAL and Visual modes a steady block, REPLACE a steady underline, and copy
+mode a steady block. In copy mode the cursor shape is applied to Pi's hardware
+cursor marker when `showHardwareCursor` is on; without a hardware cursor, a
+software underline cursor is drawn. Pi still controls cursor visibility.
 
 To pick the style per mode, set `cursorShape` to a map instead of `true`:
 
@@ -347,10 +377,11 @@ To pick the style per mode, set `cursorShape` to a map instead of `true`:
 }
 ```
 
-The keys are `insert`, `normal`, `visual` (all Visual modes), and `replace`.
-The styles are `steady-bar`, `blinking-bar`, `steady-block`,
-`blinking-block`, `steady-underline`, `blinking-underline`, and `reset` for
-the terminal's default. Missing or invalid entries keep their default style.
+The keys are `insert`, `normal`, `visual` (all Visual modes), `replace`, and
+`copy` (all copy-mode states). The styles are `steady-bar`, `blinking-bar`,
+`steady-block`, `blinking-block`, `steady-underline`, `blinking-underline`,
+and `reset` for the terminal's default. Missing or invalid entries keep their
+default style.
 Pi merges maps across global and project settings, so a project map only
 overrides the entries it names; `{}` doesn't reset inherited entries. Set
 `cursorShape` to `false` to turn off a map inherited from your global

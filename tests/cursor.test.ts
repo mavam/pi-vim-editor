@@ -153,6 +153,13 @@ test.each([
   },
 );
 
+test("copy mode defaults to the same steady block as Visual mode and accepts its own style", () => {
+  expect(cursorShapes(true)?.copy).toBe(2);
+  expect(cursorShapes({})?.copy).toBe(2);
+  expect(cursorShapes({ visual: "blinking-bar" })?.copy).toBe(2);
+  expect(cursorShapes({ copy: "blinking-block" })?.copy).toBe(1);
+});
+
 test("keeps Pi's fake cursor whole for Pi to drop, preserving the marker, Unicode, layout, and Visual selection", () => {
   const { editor, type, render, cursor } = setup();
   editor.setText("a👩‍💻界é");

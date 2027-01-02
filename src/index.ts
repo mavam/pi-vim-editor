@@ -4,7 +4,7 @@ import {
   type ExtensionAPI,
   type ExtensionUIContext,
 } from "@earendil-works/pi-coding-agent";
-import { getNativeClipboard } from "@earendil-works/pi-tui";
+import { getNativeClipboard, type TUI } from "@earendil-works/pi-tui";
 import { createClipboard, readCommands } from "./clipboard.js";
 import { textWidth } from "./engine/reflow.js";
 import { attach, type Position, type Shared } from "./prompt/attach.js";
@@ -14,12 +14,14 @@ import {
   cursorFor,
   cursorShapes,
 } from "./prompt/cursor.js";
+import { attachTranscript } from "./transcript/attach.js";
+import { copyModeBind } from "./transcript/config.js";
 
 export type {
   VimEditorCapability,
   VimEditorMode,
   VimEditorStatus,
-} from "./prompt/status.js";
+} from "./status.js";
 
 type Factory = NonNullable<
   ReturnType<ExtensionUIContext["getEditorComponent"]>
@@ -51,6 +53,9 @@ export default function (pi: ExtensionAPI): void {
   let shapes: CursorShapes | undefined;
   const cursors = new WeakMap<object, Cursor>();
   let disposeCursor = () => {};
+  let disposeTranscript = () => {};
+  let currentTui: TUI | undefined;
+  let currentEditor: object | undefined;
   let configureCursor = (_shapes: CursorShapes | undefined) => {};
   const shared: Shared = {
     register: undefined,
@@ -73,6 +78,8 @@ export default function (pi: ExtensionAPI): void {
   };
   pi.on("session_start", (_event, ctx) => {
     if (ctx.mode !== "tui") return;
+    disposeTranscript();
+    disposeTranscript = () => {};
     const { ui } = ctx;
     shared.notify = (message, type) => ui.notify(message, type);
     shared.quit = () => ctx.shutdown();
@@ -100,18 +107,53 @@ export default function (pi: ExtensionAPI): void {
     shared.unnamed = clipboard === "unnamedplus" || clipboard === "unnamed";
     shared.paint = (insert, text) =>
       ui.theme.fg(insert ? "muted" : "accent", text);
+    const bind = copyModeBind(
+      (settings as { vimEditor?: { copyModeBind?: unknown } })?.vimEditor
+        ?.copyModeBind,
+    );
+    if (bind.invalid)
+      shared.notify(
+        `pi-vim-editor: invalid vimEditor.copyModeBind; using ${bind.keys[0] ?? "alt+v"}.`,
+        "warning",
+      );
+    const transcript =
+      typeof (ui as { onTerminalInput?: unknown }).onTerminalInput ===
+      "function"
+        ? attachTranscript({
+            ui: ui as Pick<ExtensionUIContext, "onTerminalInput">,
+            shared,
+            bindings: bind.keys,
+            getTui: () => currentTui,
+            getEditor: () => currentEditor,
+            renderCursor: (visible) => {
+              if (currentEditor)
+                cursors.get(currentEditor)?.render("copy", [], visible);
+            },
+          })
+        : undefined;
+    if (transcript) {
+      disposeTranscript = transcript.cleanup;
+      shared.copyMode = { status: () => transcript.status() };
+    } else {
+      shared.copyMode = undefined;
+    }
     const previous = ui.getEditorComponent();
     if (previous && OURS in previous) return;
     const factory: Factory = (tui, theme, keybindings) => {
+      currentTui = tui;
       disposeCursor();
       const editor =
         previous?.(tui, theme, keybindings) ??
         new CustomEditor(tui, theme, keybindings, { embedWorkingStatus: true });
+      currentEditor = editor;
       const attached = attach(
         editor,
         keybindings,
         shared,
-        (mode, lines) => cursors.get(editor)?.render(mode, lines),
+        (mode, lines) => {
+          if (shared.copyMode?.status()) return;
+          cursors.get(editor)?.render(mode, lines);
+        },
         () => tui.requestRender(),
       );
       disposeCursor = () => {
@@ -134,5 +176,9 @@ export default function (pi: ExtensionAPI): void {
     };
     ui.setEditorComponent(Object.assign(factory, { [OURS]: true }));
   });
-  pi.on("session_shutdown", () => disposeCursor());
+  pi.on("session_shutdown", () => {
+    disposeTranscript();
+    disposeTranscript = () => {};
+    disposeCursor();
+  });
 }

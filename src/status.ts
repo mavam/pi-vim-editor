@@ -3,7 +3,7 @@
  * extensions. See docs/integration.md.
  */
 
-import { label, type Mode, type State } from "../engine/engine.js";
+import { label, type Mode, type State } from "./engine/engine.js";
 
 /** Where a decorated editor publishes its status: `editor[VIM_EDITOR]`. */
 export const VIM_EDITOR = Symbol.for("pi-vim-editor");
@@ -17,6 +17,8 @@ export type VimEditorStatus = Readonly<{
   pending: string;
   /** The text of the mode label: `pending` if any, else the mode name. */
   label: string;
+  /** True while the transcript copy mode owns the mode. */
+  copyMode?: true;
 }>;
 
 export type VimEditorCapability = Readonly<{
@@ -34,11 +36,13 @@ const MODES: Record<Mode, VimEditorMode> = {
   replace: "replace",
 };
 
-export function statusOf(state: State): VimEditorStatus {
+export function statusOf(state: State, copyMode = false): VimEditorStatus {
+  const text = label(state);
   return Object.freeze({
     mode: MODES[state.mode],
-    pending: state.query ? label(state) : state.keys.join(""),
-    label: label(state),
+    pending: state.query ? text : state.keys.join(""),
+    label: copyMode ? `COPY MODE · ${text}` : text,
+    ...(copyMode ? { copyMode: true as const } : {}),
   });
 }
 
