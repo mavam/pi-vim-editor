@@ -1,5 +1,5 @@
 import { CURSOR_MARKER, type TUI } from "@earendil-works/pi-tui";
-import type { Mode } from "./engine.js";
+import type { Mode } from "../engine/engine.js";
 
 export type Cursor = {
   render(mode: Mode, lines: readonly string[]): void;

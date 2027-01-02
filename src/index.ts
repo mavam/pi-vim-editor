@@ -5,22 +5,21 @@ import {
   type ExtensionUIContext,
 } from "@earendil-works/pi-coding-agent";
 import { getNativeClipboard } from "@earendil-works/pi-tui";
-import { attach, type Position, type Shared } from "./attach.js";
-
 import { createClipboard, readCommands } from "./clipboard.js";
+import { textWidth } from "./engine/reflow.js";
+import { attach, type Position, type Shared } from "./prompt/attach.js";
 import {
   type Cursor,
   type CursorShapes,
   cursorFor,
   cursorShapes,
-} from "./cursor.js";
-import { textWidth } from "./reflow.js";
+} from "./prompt/cursor.js";
 
 export type {
   VimEditorCapability,
   VimEditorMode,
   VimEditorStatus,
-} from "./status.js";
+} from "./prompt/status.js";
 
 type Factory = NonNullable<
   ReturnType<ExtensionUIContext["getEditorComponent"]>

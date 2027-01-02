@@ -130,18 +130,26 @@ don't patch it and notify once.
 
 ```text
 src/
-├── index.ts      # session_start/shutdown wiring (§3.1)
-├── cursor.ts     # opt-in hardware cursor shape and lifecycle (§7)
-├── attach.ts     # instance patching: input routing (§5), mode label (§7)
-├── status.ts     # read-only status for other extensions (§7.1)
-├── engine.ts     # PURE: key → effects; parser, motions, objects
-├── sentence.ts   # PURE: sentence motions and objects
-├── paragraph.ts  # PURE: paragraph motions and objects
-├── reflow.ts     # PURE: manual whole-line prose wrapping and cursor tracking
-├── screen.ts     # PURE: screen-row motions over wrapped rows
-├── text.ts       # PURE: graphemes, word classes, paste-marker spans
-└── port.ts       # editor capability adapter (§6)
+├── index.ts          # Pi entry: session_start/shutdown wiring (§3.1)
+├── clipboard.ts      # system clipboard (§8)
+├── engine/           # PURE: no imports from Pi, Node, or the DOM
+│   ├── engine.ts     # key → effects; parser, motions, objects
+│   ├── sentence.ts   # sentence motions and objects
+│   ├── paragraph.ts  # paragraph motions and objects
+│   ├── reflow.ts     # manual whole-line prose wrapping and cursor tracking
+│   ├── screen.ts     # screen-row motions over wrapped rows
+│   └── text.ts       # graphemes, word classes, paste-marker spans
+└── prompt/           # Pi's prompt editor
+    ├── attach.ts     # instance patching: input routing (§5), mode label (§7)
+    ├── cursor.ts     # opt-in hardware cursor shape and lifecycle (§7)
+    ├── status.ts     # read-only status for other extensions (§7.1)
+    └── port.ts       # editor capability adapter (§6)
 ```
+
+Each place that takes Vim keys is a host with a folder of its own. Hosts use
+the engine and never each other, so one can go without touching the rest.
+The engine imports only its own files, which the linter checks, so that it
+also runs in a browser.
 
 Split files when one grows past a few hundred lines, not before.
 

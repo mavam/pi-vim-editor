@@ -3,7 +3,7 @@
  * extensions. See docs/integration.md.
  */
 
-import { label, type Mode, type State } from "./engine.js";
+import { label, type Mode, type State } from "../engine/engine.js";
 
 /** Where a decorated editor publishes its status: `editor[VIM_EDITOR]`. */
 export const VIM_EDITOR = Symbol.for("pi-vim-editor");

@@ -6,7 +6,7 @@
 
 import { spawn } from "node:child_process";
 import type { NativeClipboard } from "@earendil-works/pi-tui";
-import type { Register } from "./engine.js";
+import type { Register } from "./engine/engine.js";
 
 export type Clipboard = {
   /** Copy a register to the system clipboard, best effort. */

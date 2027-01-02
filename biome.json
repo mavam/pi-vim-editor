@@ -3,5 +3,27 @@
     "enabled": true,
     "indentStyle": "space",
     "indentWidth": 2
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["src/engine/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**", "!./*"],
+                    "message": "The engine imports only its own files, so that it runs outside Pi."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

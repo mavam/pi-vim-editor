@@ -7,7 +7,7 @@ import {
   press,
   type State,
   searchInput,
-} from "../src/engine.ts";
+} from "../src/engine/engine.ts";
 
 function run(before: string, keys: string[], pastes?: ReadonlySet<number>) {
   const lines = before.split("\n");

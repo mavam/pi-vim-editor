@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { CustomEditor } from "@earendil-works/pi-coding-agent";
 import { getKeybindings, setKeybindings } from "@earendil-works/pi-tui";
-import { attach, type Shared } from "../src/attach.ts";
-import { portFor } from "../src/port.ts";
-import type { VimEditorCapability } from "../src/status.ts";
+import { attach, type Shared } from "../src/prompt/attach.ts";
+import { portFor } from "../src/prompt/port.ts";
+import type { VimEditorCapability } from "../src/prompt/status.ts";
 import { keybindings as createKeybindings, theme, tui } from "./fixtures.ts";
 
 /** What the editor publishes for other extensions. */

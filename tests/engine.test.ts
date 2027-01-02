@@ -13,7 +13,7 @@ import {
   press,
   type Register,
   type State,
-} from "../src/engine.ts";
+} from "../src/engine/engine.ts";
 
 /**
  * A screen of `cols` UTF-16 units per row, showing `height` rows from row

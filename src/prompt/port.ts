@@ -5,8 +5,8 @@
  */
 
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { type Buffer, type Pos, splice } from "./engine.js";
-import type { Row, View } from "./screen.js";
+import { type Buffer, type Pos, splice } from "../engine/engine.js";
+import type { Row, View } from "../engine/screen.js";
 
 export type Port = {
   read(): Buffer;

@@ -11,7 +11,7 @@ import {
   parseKey,
   visibleWidth,
 } from "@earendil-works/pi-tui";
-import type { Clipboard } from "./clipboard.js";
+import type { Clipboard } from "../clipboard.js";
 import {
   type BlockInsert,
   type Buffer,
@@ -50,10 +50,10 @@ import {
   uncounted,
   unselect,
   untype,
-} from "./engine.js";
+} from "../engine/engine.js";
+import { markers, remark } from "../engine/text.js";
 import { type Layout, portFor } from "./port.js";
 import { publish, statusOf, VIM_EDITOR } from "./status.js";
-import { markers, remark } from "./text.js";
 
 /** State shared by all decorated editors of one extension instance. */
 export type Shared = {

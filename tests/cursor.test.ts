@@ -8,8 +8,12 @@ import {
   TuiMainScreen,
   visibleWidth,
 } from "@earendil-works/pi-tui";
-import { attach } from "../src/attach.ts";
-import { type CursorShapes, cursorFor, cursorShapes } from "../src/cursor.ts";
+import { attach } from "../src/prompt/attach.ts";
+import {
+  type CursorShapes,
+  cursorFor,
+  cursorShapes,
+} from "../src/prompt/cursor.ts";
 import { keybindings, theme, tui } from "./fixtures.ts";
 
 // Pi's software cursor right after the focus marker, an APC.
