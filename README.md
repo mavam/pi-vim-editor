@@ -28,6 +28,18 @@ depends on load order; see [Usage](#-usage).
 pi install npm:pi-vim-editor
 ```
 
+### Pi Roam
+
+An experimental plugin brings the same keys to the message field of Pi Roam:
+
+```sh
+pi-roam plugin install npm:pi-vim-editor
+```
+
+It covers NORMAL and Visual mode, and treats mentions and files as single
+characters. It's for desktops only: phones and tablets don't show it. Some keys are still missing, such as `.` and `R`; see
+[docs/roam.md](https://github.com/mavam/pi-vim-editor/blob/main/docs/roam.md).
+
 ## ✨ Usage
 
 The prompt starts in INSERT mode. Press `Esc` for NORMAL mode, where the

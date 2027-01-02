@@ -1,0 +1,8 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "mavam.vim",
+  "version": "0.12.1",
+  "title": "Vim",
+  "description": "Vim keys in the message field: NORMAL and Visual mode, motions, operators, and text objects.",
+  "icon": "keyboard"
+}
